@@ -1566,6 +1566,96 @@ function updateNowPlayingUI(song) {
   document.getElementById("miniPlayer").classList.remove("hidden");
   updateFullLikeIcon();
   refreshPlayingHighlights();
+  updateMediaSessionMetadata(song);
+}
+
+/* =========================================================
+   Media Session — lock-screen / notification playback controls
+   ========================================================= */
+// Renders each song's gradient as a small PNG so lock-screen /
+// notification-shade artwork isn't blank. Cached per song since it's
+// pure function of c1/c2 and gets requested again on every metadata
+// update (track progress, like, etc. all funnel through here).
+const artworkCache = new Map();
+function artworkDataUrl(song) {
+  const key = `${song.c1}|${song.c2}`;
+  if (artworkCache.has(key)) return artworkCache.get(key);
+  const size = 512;
+  const canvas = document.createElement("canvas");
+  canvas.width = size; canvas.height = size;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, size, size);
+  grad.addColorStop(0, song.c1);
+  grad.addColorStop(1, song.c2);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const url = canvas.toDataURL("image/png");
+  artworkCache.set(key, url);
+  return url;
+}
+
+function updateMediaSessionMetadata(song) {
+  if (!("mediaSession" in navigator)) return;
+  const artwork = artworkDataUrl(song);
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: song.title,
+    artist: song.artist,
+    album: siteSettings?.site_name || "Audiophile",
+    artwork: [
+      { src: artwork, sizes: "512x512", type: "image/png" },
+    ],
+  });
+}
+
+// Registered once at startup — wires the OS/lock-screen/notification
+// media controls (play, pause, previous, next) straight to the same
+// functions the on-screen buttons use.
+function setupMediaSession() {
+  if (!("mediaSession" in navigator)) return;
+  navigator.mediaSession.setActionHandler("play", () => { if (!state.isPlaying) play(); });
+  navigator.mediaSession.setActionHandler("pause", () => { if (state.isPlaying) pause(); });
+  navigator.mediaSession.setActionHandler("previoustrack", prevTrack);
+  navigator.mediaSession.setActionHandler("nexttrack", nextTrack);
+  // Some browsers (mobile Chrome/Safari) show a scrubber on the lock
+  // screen driven by this rather than the play/pause state alone.
+  try {
+    navigator.mediaSession.setActionHandler("seekto", (details) => {
+      if (details.seekTime == null) return;
+      state.elapsed = details.seekTime;
+      const song = currentSong();
+      if (song?.audioUrl) document.getElementById("realAudioEl").currentTime = details.seekTime;
+      updateProgressUI();
+    });
+  } catch { /* seekto isn't supported everywhere */ }
+}
+
+function updateMediaSessionPlaybackState() {
+  if (!("mediaSession" in navigator)) return;
+  navigator.mediaSession.playbackState = state.isPlaying ? "playing" : "paused";
+}
+
+function updateMediaSessionPosition() {
+  if (!("mediaSession" in navigator) || !navigator.mediaSession.setPositionState) return;
+  if (!state.duration || !Number.isFinite(state.duration)) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: state.duration,
+      playbackRate: 1,
+      position: Math.min(state.elapsed, state.duration),
+    });
+  } catch { /* throws if called with stale/out-of-range values mid-track-change */ }
+}
+
+// Mobile browsers can suspend the shared AudioContext when the tab is
+// backgrounded/locked to save power; resume it the moment the page is
+// visible again so playback (routed through Web Audio for the EQ/
+// visualizer) doesn't come back silent.
+function bindBackgroundPlaybackResume() {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && state.isPlaying && state.ctx?.state === "suspended") {
+      state.ctx.resume();
+    }
+  });
 }
 
 function updateFullLikeIcon() {
@@ -1593,6 +1683,7 @@ function updateProgressUI() {
   document.getElementById("progressHandle").style.left = pct + "%";
   document.getElementById("timeElapsed").textContent = fmtTime(state.elapsed);
   document.getElementById("timeTotal").textContent = "-" + fmtTime(Math.max(0, state.duration - state.elapsed));
+  updateMediaSessionPosition();
 }
 
 function startTicker() {
@@ -1622,6 +1713,7 @@ function play() {
   startTicker();
   updatePlayButtons();
   refreshPlayingHighlights();
+  updateMediaSessionPlaybackState();
 }
 function pause() {
   state.isPlaying = false;
@@ -1629,6 +1721,7 @@ function pause() {
   stopTicker();
   updatePlayButtons();
   refreshPlayingHighlights();
+  updateMediaSessionPlaybackState();
 }
 function togglePlay() { if (!state.queue.length) return; state.isPlaying ? pause() : play(); }
 
@@ -2810,11 +2903,91 @@ function bindDetailOverlay() {
   });
 }
 
-function bindPlayerControls() {
-  document.getElementById("miniInner").addEventListener("click", (e) => {
+// Floating, draggable mini player: drag it anywhere on screen (position
+// persists across reloads), tap it to open the full player, tap the X
+// to collapse it to a small bubble, tap the bubble to bring it back.
+function bindMiniPlayerDrag() {
+  const player = document.getElementById("miniPlayer");
+  const inner = document.getElementById("miniInner");
+  const STORAGE_KEY = "audiophile_player_pos";
+
+  function clamp(x, y) {
+    const rect = player.getBoundingClientRect();
+    const maxX = Math.max(4, window.innerWidth - rect.width - 4);
+    const maxY = Math.max(4, window.innerHeight - rect.height - 4);
+    return { x: Math.min(Math.max(x, 4), maxX), y: Math.min(Math.max(y, 4), maxY) };
+  }
+  function applyPosition(x, y) {
+    player.classList.add("floating");
+    player.style.left = x + "px";
+    player.style.top = y + "px";
+  }
+
+  const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+  if (saved) {
+    const { x, y } = clamp(saved.x, saved.y);
+    applyPosition(x, y);
+  }
+
+  let dragging = false, moved = false, startX = 0, startY = 0, originX = 0, originY = 0, pointerId = null;
+
+  inner.addEventListener("pointerdown", (e) => {
     if (e.target.closest(".icon-btn")) return;
-    openFullPlayer();
+    dragging = true;
+    moved = false;
+    pointerId = e.pointerId;
+    startX = e.clientX; startY = e.clientY;
+    const rect = player.getBoundingClientRect();
+    originX = rect.left; originY = rect.top;
+    inner.setPointerCapture(pointerId);
   });
+
+  inner.addEventListener("pointermove", (e) => {
+    if (!dragging || e.pointerId !== pointerId) return;
+    const dx = e.clientX - startX, dy = e.clientY - startY;
+    if (!moved && Math.hypot(dx, dy) > 6) {
+      moved = true;
+      player.classList.add("dragging");
+    }
+    if (!moved) return;
+    const { x, y } = clamp(originX + dx, originY + dy);
+    applyPosition(x, y);
+  });
+
+  function endDrag(e) {
+    if (!dragging || e.pointerId !== pointerId) return;
+    dragging = false;
+    player.classList.remove("dragging");
+    if (moved) {
+      const rect = player.getBoundingClientRect();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ x: rect.left, y: rect.top }));
+    } else if (player.classList.contains("collapsed")) {
+      player.classList.remove("collapsed");
+      if (player.classList.contains("floating")) {
+        const rect = player.getBoundingClientRect();
+        applyPosition(...Object.values(clamp(rect.left, rect.top)));
+      }
+    } else {
+      openFullPlayer();
+    }
+  }
+  inner.addEventListener("pointerup", endDrag);
+  inner.addEventListener("pointercancel", endDrag);
+
+  window.addEventListener("resize", () => {
+    if (!player.classList.contains("floating")) return;
+    const rect = player.getBoundingClientRect();
+    applyPosition(...Object.values(clamp(rect.left, rect.top)));
+  });
+
+  document.getElementById("miniCloseBtn").addEventListener("click", (e) => {
+    e.stopPropagation();
+    player.classList.add("collapsed");
+  });
+}
+
+function bindPlayerControls() {
+  bindMiniPlayerDrag();
   document.getElementById("miniPlay").addEventListener("click", togglePlay);
   document.getElementById("miniPrev").addEventListener("click", prevTrack);
   document.getElementById("miniNext").addEventListener("click", nextTrack);
@@ -2859,6 +3032,7 @@ function init() {
     bindNav, bindSearch, bindLibraryTabs, bindDetailOverlay, bindPlayerControls,
     setupVisualizer, setupVolumeControl, bindUpload, bindManage, bindSiteSettingsForm, bindRealAudio, positionBottomNavIndicator,
     bindNewPlaylist, bindAddToPlaylist, bindShare,
+    setupMediaSession, bindBackgroundPlaybackResume,
     loadSongsFromDB, loadSiteSettings, loadArtistBios, loadDBAlbums,
   ];
   for (const step of steps) {
