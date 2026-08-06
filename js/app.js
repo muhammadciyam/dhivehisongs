@@ -2194,6 +2194,13 @@ function bindAddToPlaylist() {
   overlay.addEventListener("click", (e) => { if (e.target.id === "addToPlaylistOverlay") overlay.classList.remove("open"); });
 }
 
+function renderUploadFileList(files) {
+  const list = document.getElementById("uploadFileList");
+  if (files.length <= 1) { list.hidden = true; list.innerHTML = ""; return; }
+  list.hidden = false;
+  list.innerHTML = files.map(f => `<li><span>${titleFromFilename(f.name)}</span><span class="file-status">queued</span></li>`).join("");
+}
+
 function bindUpload() {
   const genreSelect = document.getElementById("uploadGenre");
   genreSelect.innerHTML = GENRES.filter(g => g.name !== "Podcasts")
@@ -2204,125 +2211,172 @@ function bindUpload() {
   document.getElementById("uploadOverlay").addEventListener("click", (e) => {
     if (e.target.id === "uploadOverlay") closeUpload();
   });
+  document.getElementById("uploadFile").addEventListener("change", (e) => {
+    renderUploadFileList([...e.target.files]);
+  });
 
-  document.getElementById("uploadForm").addEventListener("submit", (e) => {
+  document.getElementById("uploadForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const errEl = document.getElementById("uploadError");
     errEl.hidden = true;
-    const title = document.getElementById("uploadTitle").value.trim();
-    const artist = document.getElementById("uploadArtist").value.trim();
+    const titleInput = document.getElementById("uploadTitle").value.trim();
+    const artistInput = document.getElementById("uploadArtist").value.trim();
     const genre = document.getElementById("uploadGenre").value;
     const albumTitle = document.getElementById("uploadAlbum").value.trim();
-    const file = document.getElementById("uploadFile").files[0];
+    const files = [...document.getElementById("uploadFile").files];
 
-    if (!title || !artist || !file) {
-      errEl.textContent = !file
-        ? "Please choose an audio file."
-        : "Song title and artist are both required.";
+    if (!artistInput || !files.length) {
+      errEl.textContent = !files.length ? "Please choose at least one audio file." : "Artist is required.";
       errEl.hidden = false;
       return;
     }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      errEl.textContent = "That file is too large (20MB max).";
+    if (files.length === 1 && !titleInput) {
+      errEl.textContent = "Song title is required.";
+      errEl.hidden = false;
+      return;
+    }
+    const oversize = files.find(f => f.size > MAX_UPLOAD_BYTES);
+    if (oversize) {
+      errEl.textContent = `"${oversize.name}" is too large (20MB max).`;
       errEl.hidden = false;
       return;
     }
 
+    const artist = resolveArtistName(artistInput);
     const submitBtn = document.getElementById("uploadSubmitBtn");
     const progressRow = document.getElementById("uploadProgressRow");
     const progressFill = document.getElementById("uploadProgressFill");
     const progressPct = document.getElementById("uploadProgressPct");
     const successEl = document.getElementById("uploadSuccess");
+    const rows = document.getElementById("uploadFileList").querySelectorAll("li");
     successEl.hidden = true;
     progressFill.style.width = "0%";
     progressPct.textContent = "0%";
     progressRow.hidden = false;
     submitBtn.disabled = true;
-    submitBtn.textContent = "Uploading… 0%";
 
-    // Read duration from the file, but never let this step block the upload
-    // forever: some browsers/codecs never fire loadedmetadata (or report
-    // Infinity for it), so fall back to a default after a short timeout.
-    const probeUrl = URL.createObjectURL(file);
-    const probe = new Audio();
-    probe.preload = "metadata";
-    probe.src = probeUrl;
-    let settled = false;
+    const setRowStatus = (i, cls, text) => {
+      const row = rows[i];
+      if (!row) return;
+      row.className = cls;
+      row.querySelector(".file-status").textContent = text;
+    };
 
-    const proceed = async (rawDuration) => {
-      if (settled) return;
-      settled = true;
-      URL.revokeObjectURL(probeUrl);
-      const dur = Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : 180;
+    // Resolve (or create) the one shared album for the whole batch — not
+    // once per file, so uploading 5 tracks for the same album doesn't
+    // create 5 duplicate album rows.
+    let albumId = null;
+    if (albumTitle) {
+      const existing = findExistingAlbum(albumTitle, artist);
+      if (existing) {
+        albumId = existing.id;
+      } else {
+        const [ac1, ac2] = UPLOAD_PALETTE[Math.floor(Math.random() * UPLOAD_PALETTE.length)];
+        const { data: albumRow, error: albumError } = await supabase
+          .from("albums").insert({ title: albumTitle, artist, c1: ac1, c2: ac2 }).select().single();
+        if (!albumError) {
+          albumId = albumRow.id;
+          state.dbAlbums.unshift(albumRow);
+        } else if (isDuplicateError(albumError)) {
+          // Lost a race with another admin inserting the same album —
+          // pick up their row instead of failing the whole batch.
+          await loadDBAlbums();
+          const raced = findExistingAlbum(albumTitle, artist);
+          albumId = raced ? raced.id : null;
+        } else {
+          console.warn("Album creation skipped:", albumError.message);
+        }
+      }
+    }
+
+    // Keep the artists table in sync so artist pages have a real row to
+    // attach a bio to later; ignore failures (e.g. RLS on a non-admin
+    // retry) since this is a nice-to-have, not required for the upload.
+    supabase.from("artists").upsert({ name: artist }, { onConflict: "name", ignoreDuplicates: true })
+      .then(({ error }) => { if (error) console.warn("Artist upsert skipped:", error.message); });
+
+    let uploaded = 0, skipped = 0, failed = 0, lastSongId = null;
+
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const title = files.length === 1 ? titleInput : titleFromFilename(file.name);
+      submitBtn.textContent = files.length === 1 ? "Uploading… 0%" : `Uploading ${i + 1} of ${files.length}…`;
+
+      if (findExistingSong(title, artist)) {
+        setRowStatus(i, "skipped", "already exists");
+        skipped++;
+        continue;
+      }
+
       try {
-        const path = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_")}`;
+        const dur = await probeDuration(file);
+        const path = `${Date.now()}_${i}_${file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_")}`;
         await uploadFileWithProgress(path, file, (pct) => {
           progressFill.style.width = pct + "%";
           progressPct.textContent = pct + "%";
-          submitBtn.textContent = `Uploading… ${pct}%`;
+          if (files.length === 1) submitBtn.textContent = `Uploading… ${pct}%`;
+          setRowStatus(i, "", `${pct}%`);
         });
 
         const { data: { publicUrl } } = supabase.storage.from("songs").getPublicUrl(path);
         const [c1, c2] = UPLOAD_PALETTE[Math.floor(Math.random() * UPLOAD_PALETTE.length)];
-
-        // Keep the artists table in sync so artist pages have a real row to
-        // attach a bio to later; ignore failures (e.g. RLS on a non-admin
-        // retry) since this is a nice-to-have, not required for the upload.
-        supabase.from("artists").upsert({ name: artist }, { onConflict: "name", ignoreDuplicates: true })
-          .then(({ error }) => { if (error) console.warn("Artist upsert skipped:", error.message); });
-
-        let albumId = null;
-        if (albumTitle) {
-          const { data: albumRow, error: albumError } = await supabase
-            .from("albums")
-            .insert({ title: albumTitle, artist, c1, c2 })
-            .select()
-            .single();
-          if (albumError) console.warn("Album creation skipped:", albumError.message);
-          else albumId = albumRow.id;
-        }
 
         const { data: row, error: insertError } = await supabase
           .from("songs")
           .insert({ title, artist, genre, duration: dur, c1, c2, audio_url: publicUrl, album_id: albumId })
           .select()
           .single();
-        if (insertError) throw insertError;
+        if (insertError) {
+          if (isDuplicateError(insertError)) {
+            setRowStatus(i, "skipped", "already exists");
+            skipped++;
+            supabase.storage.from("songs").remove([path]).then(() => {});
+            continue;
+          }
+          throw insertError;
+        }
 
         const song = songFromRow(row);
         addSongToCatalog(song);
-        if (albumId) loadDBAlbums();
-        renderHome();
-        if (state.view === "library") renderLibrary();
-        if (state.view === "admin") renderManageSongs();
-        renderSidePlaylists();
-        playQueue([song.id], 0);
-
-        progressRow.hidden = true;
-        successEl.textContent = "Uploaded! Your library information has been updated.";
-        successEl.hidden = false;
-        submitBtn.textContent = "Done";
-
-        setTimeout(() => {
-          document.getElementById("uploadForm").reset();
-          successEl.hidden = true;
-          closeUpload();
-          submitBtn.disabled = false;
-          submitBtn.textContent = "Upload & Play";
-        }, 1200);
+        lastSongId = song.id;
+        uploaded++;
+        setRowStatus(i, "done", "done");
       } catch (err) {
-        console.error("Upload failed:", err);
-        errEl.textContent = err?.message || "Upload failed. Please try again.";
-        errEl.hidden = false;
-        progressRow.hidden = true;
-        submitBtn.disabled = false;
-        submitBtn.textContent = "Upload & Play";
+        console.error("Upload failed:", file.name, err);
+        setRowStatus(i, "failed", "failed");
+        failed++;
       }
-    };
+    }
 
-    probe.addEventListener("loadedmetadata", () => proceed(probe.duration));
-    probe.addEventListener("error", () => proceed(NaN));
-    setTimeout(() => proceed(NaN), 4000); // safety net: never hang forever
+    renderHome();
+    if (state.view === "library") renderLibrary();
+    if (state.view === "admin") renderManageSongs();
+    renderSidePlaylists();
+    renderUploadDatalists();
+    if (lastSongId != null) playQueue([lastSongId], 0);
+
+    progressRow.hidden = true;
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Upload & Play";
+
+    if (!uploaded && !skipped) {
+      errEl.textContent = failed ? "Upload failed. Please try again." : "No files were uploaded.";
+      errEl.hidden = false;
+      return;
+    }
+
+    const parts = [`${uploaded} uploaded`];
+    if (skipped) parts.push(`${skipped} skipped (already exist)`);
+    if (failed) parts.push(`${failed} failed`);
+    successEl.textContent = parts.join(", ") + ".";
+    successEl.hidden = false;
+
+    setTimeout(() => {
+      document.getElementById("uploadForm").reset();
+      renderUploadFileList([]);
+      successEl.hidden = true;
+      closeUpload();
+    }, 1800);
   });
 }
 
