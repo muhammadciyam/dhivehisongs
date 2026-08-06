@@ -745,12 +745,16 @@ function playRealAudio(song) {
   const el = document.getElementById("realAudioEl");
   el.volume = state.volume;
   if (el.src !== song.audioUrl) {
+    // Pause explicitly before swapping src: on some browsers a pending
+    // play() from the previous track can otherwise race the new load
+    // and silently reject, leaving nothing audible.
+    el.pause();
     el.src = song.audioUrl;
     el.currentTime = state.elapsed || 0;
   } else if (Math.abs(el.currentTime - (state.elapsed || 0)) > 0.5) {
     el.currentTime = state.elapsed || 0;
   }
-  el.play().catch(() => {});
+  el.play().catch(err => console.warn("Playback failed:", err));
 }
 
 function startSynth(song) {
@@ -1521,6 +1525,8 @@ function currentSong() { return state.queue.length ? songById(state.queue[state.
 
 function playQueue(ids, startIndex = 0) {
   if (!ids || !ids.length) return;
+  stopSynth();
+  stopTicker();
   state.queue = ids.slice();
   state.currentIndex = startIndex;
   loadCurrent();
