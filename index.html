@@ -494,8 +494,11 @@
 
   <audio id="realAudioEl" preload="metadata" crossorigin="anonymous" hidden></audio>
 
-  <!-- Mini player -->
+  <!-- Mini player: floating, draggable anywhere on screen -->
   <div class="mini-player" id="miniPlayer">
+    <button class="mini-close-btn" id="miniCloseBtn" aria-label="Hide player" title="Hide">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
     <div class="mini-progress"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
     <div class="mini-wave" id="miniWave">
       <canvas class="mini-wave-canvas" id="miniWaveCanvas"></canvas>

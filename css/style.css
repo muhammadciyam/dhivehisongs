@@ -735,7 +735,43 @@ a { color: inherit; }
 .mini-progress-fill { height: 100%; width: 0%; background: var(--grad-brand); }
 .mini-wave { width: 100%; height: 38px; padding: 6px 12px 0; pointer-events: none; }
 .mini-wave-canvas { display: block; width: 100%; height: 100%; }
-.mini-inner { display: flex; align-items: center; gap: 10px; padding: 6px 14px 10px; cursor: pointer; }
+.mini-inner { display: flex; align-items: center; gap: 10px; padding: 6px 14px 10px; cursor: grab; touch-action: none; }
+
+/* Free-floating drag: once dragged, position switches from the docked
+   left/right/bottom anchor to an explicit top/left set by JS, and the
+   layout transition is suspended so it tracks the pointer 1:1. */
+.mini-player.floating { left: auto; right: auto; bottom: auto; }
+.mini-player.dragging, .mini-player.dragging .mini-inner { transition: none; cursor: grabbing; }
+
+.mini-close-btn {
+  position: absolute; top: 6px; right: 6px; z-index: 2;
+  width: 22px; height: 22px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--overlay-08); color: var(--text-dimmer);
+  border: none; cursor: pointer;
+}
+.mini-close-btn svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.mini-close-btn:hover { color: var(--text); }
+
+/* Collapsed: shrinks to a small round bubble showing just the art +
+   play/pause; tapping it re-expands the full bar (a second tap on the
+   expanded bar is what opens the full player). */
+.mini-player.collapsed { width: 64px; border-radius: 50%; box-shadow: 0 8px 20px rgba(0,0,0,0.35); }
+.mini-player.collapsed .mini-progress,
+.mini-player.collapsed .mini-wave,
+.mini-player.collapsed .mini-meta,
+.mini-player.collapsed .mini-close-btn,
+.mini-player.collapsed #miniVisBtn,
+.mini-player.collapsed #miniVolumeBtn,
+.mini-player.collapsed #miniPrev,
+.mini-player.collapsed #miniNext { display: none; }
+.mini-player.collapsed .mini-inner { padding: 4px; justify-content: center; }
+.mini-player.collapsed .mini-art { width: 56px; height: 56px; border-radius: 50%; }
+.mini-player.collapsed .icon-btn.play {
+  position: absolute; inset: 0; margin: auto; width: 30px; height: 30px;
+  background: rgba(0,0,0,0.35); border-radius: 50%; color: #fff;
+}
+
 .mini-art { width: 46px; height: 46px; border-radius: 9px; flex-shrink: 0; position: relative; overflow: hidden; }
 .mini-meta { flex: 1; min-width: 0; }
 .mini-title { font-size: 0.88rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
