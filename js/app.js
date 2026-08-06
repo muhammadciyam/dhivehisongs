@@ -1525,6 +1525,17 @@ function loadCurrent() {
   updateNowPlayingUI(song);
   updateProgressUI();
   renderUpNext();
+  registerPlay(song);
+}
+
+// Counts a play the moment a track becomes current (matches how "Most
+// Played" is expected to behave: each track load counts once, resuming
+// from pause does not). Optimistic locally so ranking updates instantly;
+// the RPC bumps the real column so it persists and is visible to everyone.
+function registerPlay(song) {
+  song.playCount = (song.playCount || 0) + 1;
+  supabase.rpc("increment_play_count", { song_id: song.id })
+    .then(({ error }) => { if (error) console.warn("Play count update skipped:", error.message); });
 }
 
 function updateNowPlayingUI(song) {
@@ -2246,9 +2257,7 @@ function bindUpload() {
 /* =========================================================
    Manage Songs & Albums (admin only — edit/delete, everywhere)
    ========================================================= */
-// Only DB-backed songs are manageable — the built-in demo catalog
-// (ids 1-12) is hardcoded client-side, so there's nothing to persist.
-function dbSongs() { return SONGS.filter(s => s.id >= 1000); }
+function dbSongs() { return SONGS; }
 
 function manageSongRowHTML(song) {
   const album = (state.dbAlbums || []).find(a => a.id === song.albumId);
