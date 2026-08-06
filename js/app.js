@@ -1884,7 +1884,6 @@ const UPLOAD_PALETTE = [
   ["#34d399", "#6366f1"], ["#f472b6", "#a855f7"],
 ];
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20MB safety cap
-const UPLOADS_COLLECTION_ID = "uploads";
 
 function openUpload() {
   if (!state.isAdmin) return;
