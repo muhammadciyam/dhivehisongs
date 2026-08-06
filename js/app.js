@@ -319,6 +319,7 @@ const state = {
   userId: null,
   userPlaylists: [],
   artistBios: new Map(),
+  artistNames: [],
   dbAlbums: [],
   pendingAddSongId: null,
 };
