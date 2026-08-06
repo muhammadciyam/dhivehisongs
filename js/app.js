@@ -1911,6 +1911,8 @@ function openUpload() {
   document.getElementById("uploadError").hidden = true;
   document.getElementById("uploadSuccess").hidden = true;
   document.getElementById("uploadProgressRow").hidden = true;
+  document.getElementById("uploadForm").reset();
+  renderUploadFileList([]);
   document.getElementById("uploadOverlay").classList.add("open");
 }
 function closeUpload() { document.getElementById("uploadOverlay").classList.remove("open"); }
