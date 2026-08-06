@@ -2554,11 +2554,16 @@ function bindManage() {
     const successEl = document.getElementById("editSongSuccess");
     errEl.hidden = true; successEl.hidden = true;
     const title = document.getElementById("editSongTitle").value.trim();
-    const artist = document.getElementById("editSongArtist").value.trim();
+    const artist = resolveArtistName(document.getElementById("editSongArtist").value.trim());
     const genre = document.getElementById("editSongGenre").value;
     const albumTitle = document.getElementById("editSongAlbum").value.trim();
     if (!title || !artist) {
       errEl.textContent = "Song title and artist are both required.";
+      errEl.hidden = false;
+      return;
+    }
+    if (findExistingSong(title, artist, id)) {
+      errEl.textContent = "A song with this title and artist already exists.";
       errEl.hidden = false;
       return;
     }
@@ -2569,8 +2574,8 @@ function bindManage() {
       const currentAlbum = albumId ? (state.dbAlbums || []).find(a => a.id === albumId) : null;
       if (!albumTitle) {
         albumId = null;
-      } else if (!currentAlbum || currentAlbum.title !== albumTitle) {
-        const match = (state.dbAlbums || []).find(a => a.title === albumTitle && a.artist === artist);
+      } else if (!currentAlbum || currentAlbum.title.toLowerCase() !== albumTitle.toLowerCase() || currentAlbum.artist.toLowerCase() !== artist.toLowerCase()) {
+        const match = findExistingAlbum(albumTitle, artist);
         if (match) {
           albumId = match.id;
         } else {
@@ -2579,6 +2584,7 @@ function bindManage() {
             .from("albums").insert({ title: albumTitle, artist, c1, c2 }).select().single();
           if (albumError) throw albumError;
           albumId = albumRow.id;
+          state.dbAlbums.unshift(albumRow);
         }
       }
 
@@ -2591,7 +2597,9 @@ function bindManage() {
         .eq("id", id)
         .select()
         .single();
-      if (error) throw error;
+      if (error) {
+        throw isDuplicateError(error) ? new Error("A song with this title and artist already exists.") : error;
+      }
 
       Object.assign(song, songFromRow(row));
       if (currentSong()?.id === id) updateNowPlayingUI(song);
@@ -2620,9 +2628,14 @@ function bindManage() {
     const successEl = document.getElementById("editAlbumSuccess");
     errEl.hidden = true; successEl.hidden = true;
     const title = document.getElementById("editAlbumTitle").value.trim();
-    const artist = document.getElementById("editAlbumArtist").value.trim();
+    const artist = resolveArtistName(document.getElementById("editAlbumArtist").value.trim());
     if (!title || !artist) {
       errEl.textContent = "Album title and artist are both required.";
+      errEl.hidden = false;
+      return;
+    }
+    if (findExistingAlbum(title, artist, id)) {
+      errEl.textContent = "An album with this title and artist already exists.";
       errEl.hidden = false;
       return;
     }
@@ -2631,9 +2644,12 @@ function bindManage() {
     try {
       const { data, error } = await supabase
         .from("albums").update({ title, artist }).eq("id", id).select().single();
-      if (error) throw error;
+      if (error) {
+        throw isDuplicateError(error) ? new Error("An album with this title and artist already exists.") : error;
+      }
       const idx = state.dbAlbums.findIndex(a => a.id === id);
       if (idx > -1) state.dbAlbums[idx] = data;
+      renderUploadDatalists();
       renderHome();
       renderManageAlbums();
       renderManageSongs();
