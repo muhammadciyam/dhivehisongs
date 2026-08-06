@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Audiophile — Your World, Amplified</title>
+<meta name="description" content="Audiophile — stream millions of songs, curated playlists and podcasts.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><defs><linearGradient id=%22g%22 x1=%220%22 y1=%220%22 x2=%221%22 y2=%221%22><stop offset=%220%25%22 stop-color=%22%238b5cf6%22/><stop offset=%22100%25%22 stop-color=%22%23ec4899%22/></linearGradient></defs><rect width=%22100%22 height=%22100%22 rx=%2224%22 fill=%22%230b0c14%22/><circle cx=%2250%22 cy=%2250%22 r=%2230%22 fill=%22none%22 stroke=%22url(%23g)%22 stroke-width=%228%22/><circle cx=%2250%22 cy=%2250%22 r=%228%22 fill=%22url(%23g)%22/></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@600;700;800&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script>
+(function () {
+  try {
+    if (localStorage.getItem("audiophile_theme") === "dark") {
+      document.documentElement.setAttribute("data-theme", "dark");
+    }
+  } catch (e) {}
+})();
+</script>
+</head>
+<body>
+
+<div class="bg-orbs" aria-hidden="true">
+  <span class="orb orb-a"></span>
+  <span class="orb orb-b"></span>
+  <span class="orb orb-c"></span>
+</div>
+
+<!-- Login gate -->
+<div class="login-screen" id="loginScreen">
+  <div class="login-card glass">
+    <button class="icon-btn close-login" id="closeLoginBtn" aria-label="Continue as guest" title="Continue as guest">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
+    <div class="brand login-brand">
+      <span class="brand-mark"></span>
+      <span class="brand-name">Audiophile</span>
+    </div>
+    <h1 id="loginHeading">Welcome back</h1>
+    <p class="login-sub" id="loginSub">Sign in to start listening.</p>
+    <form id="loginForm">
+      <label class="field" id="loginNameField" hidden>
+        <span>Name</span>
+        <input type="text" id="loginName" placeholder="Your name" autocomplete="name">
+      </label>
+      <label class="field">
+        <span>Email</span>
+        <input type="email" id="loginEmail" placeholder="you@example.com" required autocomplete="email">
+      </label>
+      <label class="field">
+        <span>Password</span>
+        <input type="password" id="loginPassword" placeholder="••••••••" required autocomplete="current-password" minlength="6">
+      </label>
+      <p class="login-error" id="loginError" hidden></p>
+      <button type="submit" class="btn-primary full" id="loginSubmitBtn">Sign in</button>
+    </form>
+    <p class="login-note">
+      <span id="loginToggleText">Don't have an account?</span>
+      <button type="button" class="login-toggle-link" id="loginToggleBtn">Sign up</button>
+    </p>
+  </div>
+</div>
+
+<div class="app" id="app">
+
+  <!-- Desktop sidebar -->
+  <aside class="sidebar">
+    <div class="sidebar-top">
+      <div class="brand">
+        <span class="brand-mark"></span>
+        <span class="brand-name">Audiophile</span>
+      </div>
+      <button class="theme-toggle" id="themeToggleDesktop" aria-label="Toggle theme" title="Toggle theme">
+        <svg viewBox="0 0 24 24" id="themeIconDesktop"></svg>
+      </button>
+    </div>
+
+    <nav class="side-nav" data-nav>
+      <button class="side-link active" data-view="home">
+        <svg viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-8.5Z"/></svg>
+        <span>Home</span>
+      </button>
+      <button class="side-link" data-view="search">
+        <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <span>Search</span>
+      </button>
+      <button class="side-link" data-view="library">
+        <svg viewBox="0 0 24 24"><rect x="4" y="3" width="4" height="18" rx="1"/><rect x="10" y="6" width="4" height="15" rx="1"/><rect x="16" y="9" width="4" height="12" rx="1"/></svg>
+        <span>Library</span>
+      </button>
+      <button class="side-link" data-view="premium">
+        <svg viewBox="0 0 24 24"><path d="M4 8 8 6l4 5 4-5 4 2-2 9H6L4 8Z"/></svg>
+        <span>Premium</span>
+      </button>
+      <button class="side-link" data-view="admin" id="adminNavSidebar" hidden>
+        <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4Z"/><path d="m9 12 2 2 4-4"/></svg>
+        <span>Admin</span>
+      </button>
+    </nav>
+
+    <div class="side-playlists">
+      <p class="side-heading">Your Playlists</p>
+      <div id="sidePlaylists"></div>
+    </div>
+
+    <button class="login-cta" id="loginBtnSidebar">
+      <svg viewBox="0 0 24 24"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4M10 17l5-5-5-5M15 12H3"/></svg>
+      <span>Log In</span>
+    </button>
+    <button class="upgrade-cta" data-view-btn="premium" title="Go Premium">
+      <svg viewBox="0 0 24 24"><path d="M4 8 8 6l4 5 4-5 4 2-2 9H6L4 8Z"/></svg>
+      <span>Go Premium</span>
+    </button>
+  </aside>
+
+  <div class="main-col">
+
+    <!-- Mobile top bar -->
+    <header class="topbar">
+      <span class="topbar-title" id="topbarTitle">Audiophile</span>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="themeToggleMobile" aria-label="Toggle theme" title="Toggle theme">
+          <svg viewBox="0 0 24 24" id="themeIconMobile"></svg>
+        </button>
+        <button class="login-pill" id="loginBtnMobile">Log In</button>
+        <button class="icon-btn" id="profileBtn" aria-label="Profile">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main class="views">
+
+      <!-- HOME -->
+      <section class="view active" id="view-home">
+        <div class="hero">
+          <div class="hero-copy">
+            <span class="hero-kicker">Audiophile Free</span>
+            <h1 id="heroHeadline"><span id="heroTitleText">Your World, Amplified.</span><br><span class="grad-text" id="heroSubText">Millions of songs. Free.</span></h1>
+            <button class="btn-primary" id="heroPlayBtn">
+              <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+              Start Listening
+            </button>
+            <div class="hero-stats">
+              <div class="hero-stat"><strong id="heroStat1Value">10M+</strong><span id="heroStat1Label">Songs</span></div>
+              <div class="hero-stat"><strong id="heroStat2Value">500K</strong><span id="heroStat2Label">Playlists</span></div>
+              <div class="hero-stat"><strong id="heroStat3Value">Zero</strong><span id="heroStat3Label">Ads</span></div>
+            </div>
+          </div>
+          <div class="hero-visual" aria-hidden="true">
+            <div class="float-card fc-1"></div>
+            <div class="float-card fc-2"></div>
+            <div class="float-card fc-3"></div>
+            <div class="float-panel">
+              <div class="float-panel-art"></div>
+              <div class="float-panel-meta">
+                <p class="float-title">Starlight Serenade</p>
+                <p class="float-sub">Nebula Dream</p>
+              </div>
+              <div class="eq"><span></span><span></span><span></span></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="section-head">
+          <h2>Trending Playlists</h2>
+        </div>
+        <div class="hscroll" id="trendingRow"></div>
+
+        <div class="section-head">
+          <h2>Made For You</h2>
+        </div>
+        <div class="hscroll" id="madeForYouRow"></div>
+
+        <div class="section-head">
+          <h2>New Releases</h2>
+        </div>
+        <div class="track-list" id="newReleasesList"></div>
+      </section>
+
+      <!-- SEARCH -->
+      <section class="view" id="view-search">
+        <div class="search-bar">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input type="text" id="searchInput" placeholder="Artists, songs, playlists…" autocomplete="off">
+        </div>
+
+        <div id="searchResults" class="track-list"></div>
+
+        <div id="browseAllWrap">
+          <div class="section-head"><h2>Browse All</h2></div>
+          <div class="genre-grid" id="genreGrid"></div>
+        </div>
+      </section>
+
+      <!-- LIBRARY -->
+      <section class="view" id="view-library">
+        <div class="profile-head">
+          <span class="avatar-lg" id="profileAvatar">A</span>
+          <div class="profile-head-info">
+            <h2><span id="profileName">Alex R.</span> <span class="admin-badge" id="adminBadge" hidden>Admin</span></h2>
+            <div class="profile-actions">
+              <button class="logout-link" id="logoutBtn" type="button">Log out</button>
+            </div>
+          </div>
+        </div>
+        <div class="tabs" data-tabs="library">
+          <span class="tab-indicator" aria-hidden="true"></span>
+          <button class="tab active" data-tab="playlists">Playlists</button>
+          <button class="tab" data-tab="artists">Artists</button>
+          <button class="tab" data-tab="albums">Albums</button>
+        </div>
+        <button class="new-playlist-btn" id="newPlaylistBtn" type="button" hidden>
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          New Playlist
+        </button>
+        <div class="tab-panel active" id="panel-playlists"></div>
+        <div class="tab-panel" id="panel-artists"></div>
+        <div class="tab-panel" id="panel-albums"></div>
+      </section>
+
+      <!-- PREMIUM -->
+      <section class="view" id="view-premium">
+        <div class="premium-hero glass">
+          <svg class="premium-crown" viewBox="0 0 24 24"><path d="M4 8 8 6l4 5 4-5 4 2-2 9H6L4 8Z"/></svg>
+          <h2>Listen without limits.</h2>
+          <p>No ads. Offline downloads. Studio-quality audio.</p>
+        </div>
+        <div class="plan-grid">
+          <div class="plan-card">
+            <h3>Free</h3>
+            <p class="plan-price">$0<span>/mo</span></p>
+            <ul>
+              <li>Shuffle play</li>
+              <li>Ads between songs</li>
+              <li>Standard audio</li>
+            </ul>
+            <button class="btn-ghost" disabled>Current Plan</button>
+          </div>
+          <div class="plan-card featured">
+            <span class="plan-badge">Most Popular</span>
+            <h3>Premium</h3>
+            <p class="plan-price">$9.99<span>/mo</span></p>
+            <ul>
+              <li>Ad-free listening</li>
+              <li>Offline downloads</li>
+              <li>Hi-Fi audio quality</li>
+              <li>Unlimited skips</li>
+            </ul>
+            <button class="btn-primary full">Upgrade Now</button>
+          </div>
+          <div class="plan-card">
+            <h3>Family</h3>
+            <p class="plan-price">$14.99<span>/mo</span></p>
+            <ul>
+              <li>Up to 6 accounts</li>
+              <li>Parental controls</li>
+              <li>Hi-Fi audio quality</li>
+            </ul>
+            <button class="btn-ghost">Choose</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ADMIN (admin only) -->
+      <section class="view" id="view-admin">
+        <div class="section-head"><h2>Admin</h2></div>
+
+        <div class="admin-block glass">
+          <h3>Upload Song</h3>
+          <p class="admin-block-sub">Adds a track to the catalog, stored in Supabase — visible to every visitor.</p>
+          <button class="upload-song-btn" id="uploadSongBtn" type="button">
+            <svg viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            Upload Song
+          </button>
+        </div>
+
+        <div class="admin-block glass admin-block-wide">
+          <h3>Manage Songs</h3>
+          <p class="admin-block-sub">Edit details or remove any uploaded track. Changes apply everywhere, for every visitor.</p>
+          <div class="manage-list" id="manageSongsList"></div>
+        </div>
+
+        <div class="admin-block glass admin-block-wide">
+          <h3>Manage Albums</h3>
+          <p class="admin-block-sub">Edit album details or delete an album. Its songs stay, unlinked from the album.</p>
+          <div class="manage-list" id="manageAlbumsList"></div>
+        </div>
+
+        <div class="admin-block glass">
+          <h3>Site Settings</h3>
+          <p class="admin-block-sub">Controls the branding and homepage hero shown to every visitor.</p>
+          <form id="siteSettingsForm" class="upload-form">
+            <label class="field">
+              <span>Site Name</span>
+              <input type="text" id="settingSiteName" placeholder="Audiophile" required>
+            </label>
+            <label class="field">
+              <span>Hero Headline</span>
+              <input type="text" id="settingHeroTitle" placeholder="Your World, Amplified." required>
+            </label>
+            <label class="field">
+              <span>Hero Subtext</span>
+              <input type="text" id="settingHeroSub" placeholder="Millions of songs. Free." required>
+            </label>
+            <div class="settings-stats-grid">
+              <label class="field"><span>Stat 1 Value</span><input type="text" id="settingStat1Value" placeholder="10M+" required></label>
+              <label class="field"><span>Stat 1 Label</span><input type="text" id="settingStat1Label" placeholder="Songs" required></label>
+              <label class="field"><span>Stat 2 Value</span><input type="text" id="settingStat2Value" placeholder="500K" required></label>
+              <label class="field"><span>Stat 2 Label</span><input type="text" id="settingStat2Label" placeholder="Playlists" required></label>
+              <label class="field"><span>Stat 3 Value</span><input type="text" id="settingStat3Value" placeholder="Zero" required></label>
+              <label class="field"><span>Stat 3 Label</span><input type="text" id="settingStat3Label" placeholder="Ads" required></label>
+            </div>
+            <p class="upload-success" id="settingsSuccess" hidden></p>
+            <p class="login-error" id="settingsError" hidden></p>
+            <button type="submit" class="btn-primary full" id="settingsSubmitBtn">Save Settings</button>
+          </form>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- Playlist / Album detail overlay -->
+  <div class="detail-overlay" id="detailOverlay">
+    <div class="detail-sheet">
+      <button class="icon-btn close-detail" id="closeDetail">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="detail-head">
+        <div class="detail-art" id="detailArt"></div>
+        <p class="detail-kicker" id="detailKicker">Playlist</p>
+        <h2 id="detailTitle"></h2>
+        <p class="detail-sub" id="detailSub"></p>
+        <button class="btn-primary" id="detailPlayAll">
+          <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+          Play All
+        </button>
+      </div>
+      <div class="track-list" id="detailTracks"></div>
+    </div>
+  </div>
+
+  <!-- Upload song (admin only) -->
+  <div class="detail-overlay" id="uploadOverlay">
+    <div class="detail-sheet upload-sheet">
+      <button class="icon-btn close-detail" id="closeUpload">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="detail-head upload-head">
+        <p class="detail-kicker">Admin</p>
+        <h2>Upload a Song</h2>
+        <p class="detail-sub">Adds a track to your library for this session.</p>
+      </div>
+      <form id="uploadForm" class="upload-form">
+        <label class="field">
+          <span>Song Title</span>
+          <input type="text" id="uploadTitle" placeholder="Song title" required>
+        </label>
+        <label class="field">
+          <span>Artist</span>
+          <input type="text" id="uploadArtist" placeholder="Artist name" required>
+        </label>
+        <label class="field">
+          <span>Genre</span>
+          <select id="uploadGenre"></select>
+        </label>
+        <label class="field">
+          <span>Album <span class="field-optional">(optional)</span></span>
+          <input type="text" id="uploadAlbum" placeholder="Album title">
+        </label>
+        <label class="field">
+          <span>Audio File</span>
+          <input type="file" id="uploadFile" accept="audio/*" required>
+        </label>
+        <div class="upload-progress" id="uploadProgressRow" hidden>
+          <div class="upload-progress-track">
+            <div class="upload-progress-fill" id="uploadProgressFill"></div>
+          </div>
+          <span class="upload-progress-pct" id="uploadProgressPct">0%</span>
+        </div>
+        <p class="upload-success" id="uploadSuccess" hidden></p>
+        <p class="login-error" id="uploadError" hidden></p>
+        <button type="submit" class="btn-primary full" id="uploadSubmitBtn">Upload &amp; Play</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit song (admin only) -->
+  <div class="detail-overlay" id="editSongOverlay">
+    <div class="detail-sheet upload-sheet">
+      <button class="icon-btn close-detail" id="closeEditSong">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="detail-head upload-head">
+        <p class="detail-kicker">Admin</p>
+        <h2>Edit Song</h2>
+        <p class="detail-sub">Updates the track for every visitor.</p>
+      </div>
+      <form id="editSongForm" class="upload-form">
+        <label class="field">
+          <span>Song Title</span>
+          <input type="text" id="editSongTitle" placeholder="Song title" required>
+        </label>
+        <label class="field">
+          <span>Artist</span>
+          <input type="text" id="editSongArtist" placeholder="Artist name" required>
+        </label>
+        <label class="field">
+          <span>Genre</span>
+          <select id="editSongGenre"></select>
+        </label>
+        <label class="field">
+          <span>Album <span class="field-optional">(optional)</span></span>
+          <input type="text" id="editSongAlbum" placeholder="Album title">
+        </label>
+        <p class="upload-success" id="editSongSuccess" hidden></p>
+        <p class="login-error" id="editSongError" hidden></p>
+        <button type="submit" class="btn-primary full" id="editSongSubmitBtn">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Edit album (admin only) -->
+  <div class="detail-overlay" id="editAlbumOverlay">
+    <div class="detail-sheet upload-sheet">
+      <button class="icon-btn close-detail" id="closeEditAlbum">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="detail-head upload-head">
+        <p class="detail-kicker">Admin</p>
+        <h2>Edit Album</h2>
+        <p class="detail-sub">Updates the album for every visitor.</p>
+      </div>
+      <form id="editAlbumForm" class="upload-form">
+        <label class="field">
+          <span>Album Title</span>
+          <input type="text" id="editAlbumTitle" placeholder="Album title" required>
+        </label>
+        <label class="field">
+          <span>Artist</span>
+          <input type="text" id="editAlbumArtist" placeholder="Artist name" required>
+        </label>
+        <p class="upload-success" id="editAlbumSuccess" hidden></p>
+        <p class="login-error" id="editAlbumError" hidden></p>
+        <button type="submit" class="btn-primary full" id="editAlbumSubmitBtn">Save Changes</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- New playlist -->
+  <div class="detail-overlay" id="newPlaylistOverlay">
+    <div class="detail-sheet upload-sheet">
+      <button class="icon-btn close-detail" id="closeNewPlaylist">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="detail-head upload-head">
+        <h2>New Playlist</h2>
+        <p class="detail-sub">Give it a name — you can add songs after.</p>
+      </div>
+      <form id="newPlaylistForm" class="upload-form">
+        <label class="field">
+          <span>Playlist Name</span>
+          <input type="text" id="newPlaylistName" placeholder="My playlist" required maxlength="60">
+        </label>
+        <p class="login-error" id="newPlaylistError" hidden></p>
+        <button type="submit" class="btn-primary full" id="newPlaylistSubmitBtn">Create Playlist</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Add song to a playlist -->
+  <div class="detail-overlay" id="addToPlaylistOverlay">
+    <div class="detail-sheet upload-sheet">
+      <button class="icon-btn close-detail" id="closeAddToPlaylist">
+        <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <div class="detail-head upload-head">
+        <p class="detail-kicker">Add to Playlist</p>
+        <h2 id="addToPlaylistSongTitle">Song title</h2>
+      </div>
+      <div class="playlist-picker-list" id="playlistPickerList"></div>
+      <button class="new-playlist-btn full" id="playlistPickerNewBtn" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        New Playlist
+      </button>
+    </div>
+  </div>
+
+  <audio id="realAudioEl" preload="metadata" crossorigin="anonymous" hidden></audio>
+
+  <!-- Mini player -->
+  <div class="mini-player" id="miniPlayer">
+    <div class="mini-progress"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
+    <div class="mini-wave" id="miniWave">
+      <canvas class="mini-wave-canvas" id="miniWaveCanvas"></canvas>
+    </div>
+    <div class="mini-inner" id="miniInner">
+      <div class="mini-art" id="miniArt"></div>
+      <div class="mini-meta">
+        <p class="mini-title" id="miniTitle">Nothing playing</p>
+        <p class="mini-artist" id="miniArtist">Pick a song to start</p>
+      </div>
+      <button class="icon-btn" id="miniVisBtn" aria-label="Visual effects" title="Visual effects">
+        <svg viewBox="0 0 24 24"><path d="M5 21V10M5 6V3M12 21v-4M12 13V3M19 21v-7M19 10V3"/><circle cx="5" cy="8" r="1.6"/><circle cx="12" cy="15" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+      </button>
+      <button class="icon-btn" id="miniVolumeBtn" aria-label="Volume and equalizer" title="Volume and equalizer">
+        <svg viewBox="0 0 24 24" id="miniVolumeIcon"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+      </button>
+      <button class="icon-btn" id="miniPrev" aria-label="Previous">
+        <svg viewBox="0 0 24 24"><path d="M18 6v12L8 12z"/><rect x="5" y="6" width="2" height="12"/></svg>
+      </button>
+      <button class="icon-btn play" id="miniPlay" aria-label="Play">
+        <svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>
+      </button>
+      <button class="icon-btn" id="miniNext" aria-label="Next">
+        <svg viewBox="0 0 24 24"><path d="M6 6v12l10-6z"/><rect x="17" y="6" width="2" height="12"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Visual effects picker -->
+  <div class="vis-popover" id="visPopover">
+    <div class="vis-popover-inner">
+      <p class="vis-popover-title">Visual Effects</p>
+      <div class="vis-options" id="visOptions"></div>
+    </div>
+  </div>
+
+  <!-- Volume + equalizer popover -->
+  <div class="volume-popover" id="volumePopover">
+    <div class="volume-popover-inner">
+      <p class="vis-popover-title">Volume</p>
+      <div class="volume-row">
+        <svg viewBox="0 0 24 24" class="volume-row-icon"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+        <input type="range" id="volumeSlider" min="0" max="100" step="1" value="100" aria-label="Volume">
+        <span class="volume-value" id="volumeValue">100%</span>
+      </div>
+      <p class="vis-popover-title eq-title">Equalizer</p>
+      <div class="eq-row">
+        <label class="eq-slider"><span>Bass</span><input type="range" id="eqBass" min="-12" max="12" step="1" value="0" aria-label="Bass"></label>
+        <label class="eq-slider"><span>Mid</span><input type="range" id="eqMid" min="-12" max="12" step="1" value="0" aria-label="Mid"></label>
+        <label class="eq-slider"><span>Treble</span><input type="range" id="eqTreble" min="-12" max="12" step="1" value="0" aria-label="Treble"></label>
+      </div>
+      <button type="button" class="eq-reset-btn" id="eqResetBtn">Reset</button>
+    </div>
+  </div>
+
+  <!-- Share picker -->
+  <div class="share-popover" id="sharePopover">
+    <div class="share-popover-inner">
+      <p class="share-popover-title" id="sharePopoverTitle">Share</p>
+      <div class="share-grid" id="shareGrid"></div>
+      <button class="share-link-btn" id="shareCopyLinkBtn" type="button">
+        <svg viewBox="0 0 24 24"><path d="M9 15 15 9"/><path d="M13 5.5 15 3.5a3.5 3.5 0 0 1 5 5l-2 2"/><path d="M11 18.5 9 20.5a3.5 3.5 0 0 1-5-5l2-2"/></svg>
+        <span>Copy Link</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+
+  <!-- Full player -->
+  <div class="full-player" id="fullPlayer">
+    <div class="full-player-inner">
+      <div class="full-player-handle" aria-hidden="true"></div>
+      <header class="full-head">
+        <button class="icon-btn" id="collapsePlayer" aria-label="Minimize">
+          <svg viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <span id="fullHeading">Audiophile</span>
+        <div class="full-head-actions">
+          <button class="icon-btn" id="visThemeBtn" aria-label="Change visualizer theme" title="Visualizer: Bars">
+            <svg viewBox="0 0 24 24"><path d="M5 21V10M5 6V3M12 21v-4M12 13V3M19 21v-7M19 10V3"/><circle cx="5" cy="8" r="1.6"/><circle cx="12" cy="15" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+          </button>
+          <button class="icon-btn" id="fullVolumeBtn" aria-label="Volume and equalizer" title="Volume and equalizer">
+            <svg viewBox="0 0 24 24" id="fullVolumeIcon"><path d="M11 5 6 9H2v6h4l5 4V5Z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+          </button>
+          <button class="icon-btn" id="likeBtn" aria-label="Like">
+            <svg viewBox="0 0 24 24" id="likeIcon"><path d="M12 21s-7-4.35-9.5-8.8C.7 8.7 2.3 5 6 5c2 0 3.3 1 4 2.2C10.7 6 12 5 14 5c3.7 0 5.3 3.7 3.5 7.2C19 16.65 12 21 12 21Z"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <div class="full-art-wrap">
+        <canvas class="full-vis-canvas" id="fullVisCanvas"></canvas>
+        <div class="full-art" id="fullArt"></div>
+      </div>
+
+      <div class="full-meta">
+        <h2 id="fullTitle">Starlight Serenade</h2>
+        <p id="fullArtist">Nebula Dream</p>
+      </div>
+
+      <div class="full-progress-row">
+        <div class="full-progress-track" id="progressTrack">
+          <div class="full-progress-fill" id="progressFill"></div>
+          <div class="full-progress-handle" id="progressHandle"></div>
+        </div>
+        <div class="time-row">
+          <span id="timeElapsed">0:00</span>
+          <span id="timeTotal">-2:30</span>
+        </div>
+      </div>
+
+      <div class="full-controls">
+        <button class="icon-btn ctrl-sm" id="shuffleBtn" aria-label="Shuffle">
+          <svg viewBox="0 0 24 24"><path d="M4 6h3.5L15 17h4.5M4 17h3.5L11 12M17 6h2.5v2.5"/><path d="m18 4 2.5 2L18 8M18 20l2.5-2L18 16"/></svg>
+        </button>
+        <button class="icon-btn ctrl-lg" id="fullPrev" aria-label="Previous">
+          <svg viewBox="0 0 24 24"><path d="M18 6v12L8 12z"/><rect x="5" y="6" width="2" height="12"/></svg>
+        </button>
+        <button class="icon-btn ctrl-xl play" id="fullPlay" aria-label="Play">
+          <svg viewBox="0 0 24 24" id="fullPlayIcon"><path d="M8 5v14l11-7z"/></svg>
+        </button>
+        <button class="icon-btn ctrl-lg" id="fullNext" aria-label="Next">
+          <svg viewBox="0 0 24 24"><path d="M6 6v12l10-6z"/><rect x="17" y="6" width="2" height="12"/></svg>
+        </button>
+        <button class="icon-btn ctrl-sm" id="repeatBtn" aria-label="Repeat">
+          <svg viewBox="0 0 24 24"><path d="M4 7h13l-3-3M20 17H7l3 3"/><path d="M4 7v4a3 3 0 0 0 3 3h1M20 17v-4a3 3 0 0 0-3-3h-1"/></svg>
+        </button>
+      </div>
+
+      <p class="up-next-label">Up Next</p>
+      <div class="track-list compact" id="upNextList"></div>
+    </div>
+  </div>
+
+  <!-- Mobile bottom nav -->
+  <nav class="bottom-nav" data-nav>
+    <span class="bnav-indicator" aria-hidden="true"></span>
+    <button class="bnav-link active" data-view="home">
+      <svg viewBox="0 0 24 24"><path d="M4 11.5 12 4l8 7.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-8.5Z"/></svg>
+      <span>Home</span>
+    </button>
+    <button class="bnav-link" data-view="search">
+      <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>Search</span>
+    </button>
+    <button class="bnav-link" data-view="library">
+      <svg viewBox="0 0 24 24"><rect x="4" y="3" width="4" height="18" rx="1"/><rect x="10" y="6" width="4" height="15" rx="1"/><rect x="16" y="9" width="4" height="12" rx="1"/></svg>
+      <span>Library</span>
+    </button>
+    <button class="bnav-link" data-view="premium">
+      <svg viewBox="0 0 24 24"><path d="M4 8 8 6l4 5 4-5 4 2-2 9H6L4 8Z"/></svg>
+      <span>Premium</span>
+    </button>
+    <button class="bnav-link" data-view="admin" id="adminNavBottom" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8.5-8 9-4.5-.5-8-4-8-9V7l8-4Z"/><path d="m9 12 2 2 4-4"/></svg>
+      <span>Admin</span>
+    </button>
+  </nav>
+
+</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
