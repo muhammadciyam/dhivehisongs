@@ -522,7 +522,16 @@ function renderHome() {
   bindCardRow(albumsRow, albums);
 
   renderTrackList(document.getElementById("madeForYouRow"), mostPlayedIds());
-  renderTrackList(document.getElementById("newReleasesList"), newReleaseIds());
+  const newest = newReleaseIds();
+  renderTrackList(document.getElementById("newReleasesList"), newest);
+
+  const featured = songById(newest[0]);
+  const floatTitle = document.getElementById("floatTitle");
+  const floatSub = document.getElementById("floatSub");
+  if (featured && floatTitle && floatSub) {
+    floatTitle.textContent = featured.title;
+    floatSub.textContent = featured.artist;
+  }
 }
 
 /* =========================================================
