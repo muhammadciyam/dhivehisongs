@@ -1950,6 +1950,34 @@ async function uploadFileWithProgress(path, file, onProgress) {
   });
 }
 
+// Used when multiple files are uploaded in one batch: each song's title
+// comes from its filename rather than the (single) title field.
+function titleFromFilename(name) {
+  return name.replace(/\.[^/.]+$/, "").replace(/[_-]+/g, " ").trim();
+}
+
+// Reads a file's duration via a throwaway <audio> probe. Never hangs
+// forever: some browsers/codecs never fire loadedmetadata (or report
+// Infinity for it), so this always resolves within ~4s with a fallback.
+function probeDuration(file) {
+  return new Promise((resolve) => {
+    const probeUrl = URL.createObjectURL(file);
+    const probe = new Audio();
+    probe.preload = "metadata";
+    probe.src = probeUrl;
+    let settled = false;
+    const finish = (rawDuration) => {
+      if (settled) return;
+      settled = true;
+      URL.revokeObjectURL(probeUrl);
+      resolve(Number.isFinite(rawDuration) && rawDuration > 0 ? Math.round(rawDuration) : 180);
+    };
+    probe.addEventListener("loadedmetadata", () => finish(probe.duration));
+    probe.addEventListener("error", () => finish(NaN));
+    setTimeout(() => finish(NaN), 4000);
+  });
+}
+
 function songFromRow(row) {
   return {
     id: row.id, title: row.title, artist: row.artist, dur: row.duration,
@@ -1989,7 +2017,9 @@ async function loadArtistBios() {
   const { data, error } = await supabase.from("artists").select("name, bio");
   if (error || !data) return;
   state.artistBios = new Map(data.filter(a => a.bio).map(a => [a.name, a.bio]));
+  state.artistNames = data.map(a => a.name);
   if (state.view === "library") renderLibrary();
+  renderUploadDatalists();
 }
 
 async function loadDBAlbums() {
@@ -2001,6 +2031,38 @@ async function loadDBAlbums() {
   renderHome();
   if (state.view === "library") renderLibrary();
   if (state.view === "admin") renderManageAlbums();
+  renderUploadDatalists();
+}
+
+/* =========================================================
+   Duplicate prevention (songs / albums / artists)
+   ========================================================= */
+// Reuses an existing artist's exact casing instead of creating a
+// near-duplicate row like "nova ray" next to "Nova Ray".
+function resolveArtistName(input) {
+  const trimmed = input.trim();
+  const match = state.artistNames.find(n => n.toLowerCase() === trimmed.toLowerCase());
+  return match || trimmed;
+}
+function findExistingAlbum(title, artist, excludeId = null) {
+  const t = title.trim().toLowerCase(), a = artist.trim().toLowerCase();
+  return (state.dbAlbums || []).find(x =>
+    x.id !== excludeId && x.title.toLowerCase() === t && x.artist.toLowerCase() === a) || null;
+}
+function findExistingSong(title, artist, excludeId = null) {
+  const t = title.trim().toLowerCase(), a = artist.trim().toLowerCase();
+  return SONGS.find(s =>
+    s.id !== excludeId && s.title.toLowerCase() === t && s.artist.toLowerCase() === a) || null;
+}
+// Postgres unique_violation — the DB-level backstop behind the
+// client-side checks above, in case of a race between two admins.
+function isDuplicateError(error) { return error?.code === "23505"; }
+
+function renderUploadDatalists() {
+  const artistList = document.getElementById("artistDatalist");
+  const albumList = document.getElementById("albumDatalist");
+  if (artistList) artistList.innerHTML = state.artistNames.map(n => `<option value="${n}">`).join("");
+  if (albumList) albumList.innerHTML = (state.dbAlbums || []).map(a => `<option value="${a.title}">`).join("");
 }
 
 /* =========================================================

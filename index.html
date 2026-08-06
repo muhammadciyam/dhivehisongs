@@ -356,12 +356,12 @@
       </div>
       <form id="uploadForm" class="upload-form">
         <label class="field">
-          <span>Song Title</span>
-          <input type="text" id="uploadTitle" placeholder="Song title" required>
+          <span>Song Title <span class="field-optional">(ignored when uploading multiple files — each file's name is used instead)</span></span>
+          <input type="text" id="uploadTitle" placeholder="Song title">
         </label>
         <label class="field">
           <span>Artist</span>
-          <input type="text" id="uploadArtist" placeholder="Artist name" required>
+          <input type="text" id="uploadArtist" placeholder="Artist name" list="artistDatalist" required>
         </label>
         <label class="field">
           <span>Genre</span>
@@ -369,12 +369,13 @@
         </label>
         <label class="field">
           <span>Album <span class="field-optional">(optional)</span></span>
-          <input type="text" id="uploadAlbum" placeholder="Album title">
+          <input type="text" id="uploadAlbum" placeholder="Album title" list="albumDatalist">
         </label>
         <label class="field">
-          <span>Audio File</span>
-          <input type="file" id="uploadFile" accept="audio/*" required>
+          <span>Audio File(s)</span>
+          <input type="file" id="uploadFile" accept="audio/*" multiple required>
         </label>
+        <ul class="upload-file-list" id="uploadFileList" hidden></ul>
         <div class="upload-progress" id="uploadProgressRow" hidden>
           <div class="upload-progress-track">
             <div class="upload-progress-fill" id="uploadProgressFill"></div>
@@ -385,6 +386,8 @@
         <p class="login-error" id="uploadError" hidden></p>
         <button type="submit" class="btn-primary full" id="uploadSubmitBtn">Upload &amp; Play</button>
       </form>
+      <datalist id="artistDatalist"></datalist>
+      <datalist id="albumDatalist"></datalist>
     </div>
   </div>
 
@@ -406,7 +409,7 @@
         </label>
         <label class="field">
           <span>Artist</span>
-          <input type="text" id="editSongArtist" placeholder="Artist name" required>
+          <input type="text" id="editSongArtist" placeholder="Artist name" list="artistDatalist" required>
         </label>
         <label class="field">
           <span>Genre</span>
@@ -414,7 +417,7 @@
         </label>
         <label class="field">
           <span>Album <span class="field-optional">(optional)</span></span>
-          <input type="text" id="editSongAlbum" placeholder="Album title">
+          <input type="text" id="editSongAlbum" placeholder="Album title" list="albumDatalist">
         </label>
         <p class="upload-success" id="editSongSuccess" hidden></p>
         <p class="login-error" id="editSongError" hidden></p>
@@ -441,7 +444,7 @@
         </label>
         <label class="field">
           <span>Artist</span>
-          <input type="text" id="editAlbumArtist" placeholder="Artist name" required>
+          <input type="text" id="editAlbumArtist" placeholder="Artist name" list="artistDatalist" required>
         </label>
         <p class="upload-success" id="editAlbumSuccess" hidden></p>
         <p class="login-error" id="editAlbumError" hidden></p>
