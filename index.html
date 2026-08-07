@@ -156,8 +156,8 @@
             <div class="float-panel">
               <div class="float-panel-art"></div>
               <div class="float-panel-meta">
-                <p class="float-title">Starlight Serenade</p>
-                <p class="float-sub">Nebula Dream</p>
+                <p class="float-title" id="floatTitle">Discover new music</p>
+                <p class="float-sub" id="floatSub">Updated every day</p>
               </div>
               <div class="eq"><span></span><span></span><span></span></div>
             </div>
@@ -165,14 +165,14 @@
         </div>
 
         <div class="section-head">
-          <h2>Trending Playlists</h2>
+          <h2>New Albums</h2>
         </div>
         <div class="hscroll" id="trendingRow"></div>
 
         <div class="section-head">
-          <h2>Made For You</h2>
+          <h2>Most Played</h2>
         </div>
-        <div class="hscroll" id="madeForYouRow"></div>
+        <div class="track-list" id="madeForYouRow"></div>
 
         <div class="section-head">
           <h2>New Releases</h2>
@@ -356,12 +356,12 @@
       </div>
       <form id="uploadForm" class="upload-form">
         <label class="field">
-          <span>Song Title</span>
-          <input type="text" id="uploadTitle" placeholder="Song title" required>
+          <span>Song Title <span class="field-optional">(ignored when uploading multiple files — each file's name is used instead)</span></span>
+          <input type="text" id="uploadTitle" placeholder="Song title">
         </label>
         <label class="field">
           <span>Artist</span>
-          <input type="text" id="uploadArtist" placeholder="Artist name" required>
+          <input type="text" id="uploadArtist" placeholder="Artist name" list="artistDatalist" required>
         </label>
         <label class="field">
           <span>Genre</span>
@@ -369,12 +369,13 @@
         </label>
         <label class="field">
           <span>Album <span class="field-optional">(optional)</span></span>
-          <input type="text" id="uploadAlbum" placeholder="Album title">
+          <input type="text" id="uploadAlbum" placeholder="Album title" list="albumDatalist">
         </label>
         <label class="field">
-          <span>Audio File</span>
-          <input type="file" id="uploadFile" accept="audio/*" required>
+          <span>Audio File(s)</span>
+          <input type="file" id="uploadFile" accept="audio/*" multiple required>
         </label>
+        <ul class="upload-file-list" id="uploadFileList" hidden></ul>
         <div class="upload-progress" id="uploadProgressRow" hidden>
           <div class="upload-progress-track">
             <div class="upload-progress-fill" id="uploadProgressFill"></div>
@@ -385,6 +386,8 @@
         <p class="login-error" id="uploadError" hidden></p>
         <button type="submit" class="btn-primary full" id="uploadSubmitBtn">Upload &amp; Play</button>
       </form>
+      <datalist id="artistDatalist"></datalist>
+      <datalist id="albumDatalist"></datalist>
     </div>
   </div>
 
@@ -406,7 +409,7 @@
         </label>
         <label class="field">
           <span>Artist</span>
-          <input type="text" id="editSongArtist" placeholder="Artist name" required>
+          <input type="text" id="editSongArtist" placeholder="Artist name" list="artistDatalist" required>
         </label>
         <label class="field">
           <span>Genre</span>
@@ -414,7 +417,7 @@
         </label>
         <label class="field">
           <span>Album <span class="field-optional">(optional)</span></span>
-          <input type="text" id="editSongAlbum" placeholder="Album title">
+          <input type="text" id="editSongAlbum" placeholder="Album title" list="albumDatalist">
         </label>
         <p class="upload-success" id="editSongSuccess" hidden></p>
         <p class="login-error" id="editSongError" hidden></p>
@@ -441,7 +444,7 @@
         </label>
         <label class="field">
           <span>Artist</span>
-          <input type="text" id="editAlbumArtist" placeholder="Artist name" required>
+          <input type="text" id="editAlbumArtist" placeholder="Artist name" list="artistDatalist" required>
         </label>
         <p class="upload-success" id="editAlbumSuccess" hidden></p>
         <p class="login-error" id="editAlbumError" hidden></p>
@@ -491,8 +494,11 @@
 
   <audio id="realAudioEl" preload="metadata" crossorigin="anonymous" hidden></audio>
 
-  <!-- Mini player -->
+  <!-- Mini player: floating, draggable anywhere on screen -->
   <div class="mini-player" id="miniPlayer">
+    <button class="mini-close-btn" id="miniCloseBtn" aria-label="Hide player" title="Hide">
+      <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
+    </button>
     <div class="mini-progress"><div class="mini-progress-fill" id="miniProgressFill"></div></div>
     <div class="mini-wave" id="miniWave">
       <canvas class="mini-wave-canvas" id="miniWaveCanvas"></canvas>
@@ -591,8 +597,8 @@
       </div>
 
       <div class="full-meta">
-        <h2 id="fullTitle">Starlight Serenade</h2>
-        <p id="fullArtist">Nebula Dream</p>
+        <h2 id="fullTitle">Nothing playing</h2>
+        <p id="fullArtist"></p>
       </div>
 
       <div class="full-progress-row">
