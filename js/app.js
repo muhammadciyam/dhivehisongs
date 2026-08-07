@@ -32,6 +32,7 @@ const ICON = {
   star:       '<svg viewBox="0 0 24 24"><path d="m12 3 2.6 5.9 6.4.6-4.8 4.3 1.4 6.2L12 16.9 6.4 20l1.4-6.2L3 9.5l6.4-.6z"/></svg>',
   note:       '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
   play:       '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>',
+  eye:        '<svg viewBox="0 0 24 24"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',
   playlistAdd: '<svg viewBox="0 0 24 24"><path d="M4 6h9M4 12h9M4 18h6"/><path d="M17 14v6M14 17h6"/></svg>',
   checkmark:  '<svg viewBox="0 0 24 24"><path d="m5 13 4 4L19 7"/></svg>',
   share:      '<svg viewBox="0 0 24 24"><circle cx="6" cy="12" r="2.3"/><circle cx="18" cy="6.5" r="2.3"/><circle cx="18" cy="17.5" r="2.3"/><path d="m8 10.8 7.7-3.5M8 13.2l7.7 3.5"/></svg>',
@@ -333,6 +334,13 @@ function fmtTime(sec) {
   const m = Math.floor(sec / 60), s = sec % 60;
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
+// Abbreviates large stat counts for display, e.g. 1234 -> "1.2K", 1234567 -> "1.2M".
+function fmtCount(n) {
+  n = Math.max(0, Number(n) || 0);
+  if (n < 1000) return String(n);
+  if (n < 1_000_000) return (n / 1000).toFixed(n < 10_000 ? 1 : 0) + "K";
+  return (n / 1_000_000).toFixed(n < 10_000_000 ? 1 : 0) + "M";
+}
 function hexToRgba(hex, a) {
   const h = hex.replace("#", "");
   const r = parseInt(h.substring(0,2),16), g = parseInt(h.substring(2,4),16), b = parseInt(h.substring(4,6),16);
@@ -354,6 +362,23 @@ function saveLiked() { localStorage.setItem("audiophile_liked", JSON.stringify([
 /* =========================================================
    Track list rendering
    ========================================================= */
+function trackStatsInnerHTML(song) {
+  return `<span class="stat stat-plays" title="Plays">${ICON.play}${fmtCount(song.playCount)}</span>
+    <span class="stat stat-likes" title="Likes">${ICON.heart}${fmtCount(song.likeCount)}</span>
+    <span class="stat stat-views" title="Views">${ICON.eye}${fmtCount(song.viewCount)}</span>`;
+}
+function trackStatsHTML(song) {
+  return `<span class="track-stats" data-stats="${song.id}">${trackStatsInnerHTML(song)}</span>`;
+}
+// Live-updates the stats line wherever the song's row is currently
+// rendered, without a full list re-render (a song can appear in
+// several lists — home, library, search — at once).
+function refreshTrackStats(song) {
+  document.querySelectorAll(`[data-stats="${song.id}"]`).forEach(el => {
+    el.innerHTML = trackStatsInnerHTML(song);
+  });
+}
+
 function trackRowHTML(song, compact) {
   const liked = state.liked.has(song.id);
   return `<div class="track-row" data-song="${song.id}">
@@ -361,6 +386,7 @@ function trackRowHTML(song, compact) {
     <div class="track-info">
       <p class="track-title">${song.title}</p>
       <p class="track-artist">${song.artist}</p>
+      ${compact ? "" : trackStatsHTML(song)}
     </div>
     <span class="track-dur">${fmtTime(song.dur)}</span>
     ${compact ? "" : `
@@ -379,6 +405,7 @@ function renderTrackList(container, songIds, opts = {}) {
     return;
   }
   container.innerHTML = songIds.map(id => trackRowHTML(songById(id), compact)).join("");
+  if (!compact) songIds.forEach(id => { const song = songById(id); if (song) registerView(song); });
   container.querySelectorAll(".track-row").forEach((row, idx) => {
     row.addEventListener("click", () => {
       const id = Number(row.dataset.song);
@@ -427,11 +454,20 @@ function refreshLikeButtons() {
 }
 
 function toggleLike(id) {
-  if (state.liked.has(id)) state.liked.delete(id); else state.liked.add(id);
+  const nowLiked = !state.liked.has(id);
+  if (nowLiked) state.liked.add(id); else state.liked.delete(id);
   saveLiked();
   refreshLikeButtons();
   if (state.view === "library") renderLibrary();
   renderSidePlaylists();
+
+  const song = songById(id);
+  if (song) {
+    song.likeCount = Math.max(0, (song.likeCount || 0) + (nowLiked ? 1 : -1));
+    refreshTrackStats(song);
+    supabase.rpc(nowLiked ? "increment_like_count" : "decrement_like_count", { song_id: id })
+      .then(({ error }) => { if (error) console.warn("Like count update skipped:", error.message); });
+  }
 }
 
 /* =========================================================
@@ -1552,6 +1588,27 @@ function registerPlay(song) {
   song.playCount = (song.playCount || 0) + 1;
   supabase.rpc("increment_play_count", { song_id: song.id })
     .then(({ error }) => { if (error) console.warn("Play count update skipped:", error.message); });
+  refreshTrackStats(song);
+}
+
+// A "view" is a song being displayed in a list (home/library/search/etc),
+// counted at most once per song per browser session (sessionStorage-backed)
+// so scrolling a list back into view or re-rendering doesn't inflate it.
+const VIEWED_SESSION_KEY = "audiophile_viewed_session";
+function loadViewedSession() {
+  try { return new Set(JSON.parse(sessionStorage.getItem(VIEWED_SESSION_KEY) || "[]")); }
+  catch { return new Set(); }
+}
+state.viewedThisSession = loadViewedSession();
+
+function registerView(song) {
+  if (state.viewedThisSession.has(song.id)) return;
+  state.viewedThisSession.add(song.id);
+  sessionStorage.setItem(VIEWED_SESSION_KEY, JSON.stringify([...state.viewedThisSession]));
+  song.viewCount = (song.viewCount || 0) + 1;
+  supabase.rpc("increment_view_count", { song_id: song.id })
+    .then(({ error }) => { if (error) console.warn("View count update skipped:", error.message); });
+  refreshTrackStats(song);
 }
 
 function updateNowPlayingUI(song) {
@@ -2086,6 +2143,8 @@ function songFromRow(row) {
     albumId: row.album_id || null,
     createdAt: row.created_at ? Date.parse(row.created_at) : Date.now(),
     playCount: row.play_count || 0,
+    likeCount: row.like_count || 0,
+    viewCount: row.view_count || 0,
   };
 }
 
