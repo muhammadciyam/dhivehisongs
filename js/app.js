@@ -320,6 +320,7 @@ const state = {
   userId: null,
   userPlaylists: [],
   artistBios: new Map(),
+  artistPhotos: new Map(),
   artistNames: [],
   dbAlbums: [],
   pendingAddSongId: null,
@@ -355,6 +356,13 @@ function mixHex(hexA, hexB, t) {
 }
 function gradientCSS(c1, c2) {
   return `radial-gradient(circle at 25% 20%, rgba(255,255,255,0.35), transparent 45%), linear-gradient(135deg, ${c1}, ${c2})`;
+}
+// Real uploaded photo when one exists, falling back to the generated
+// gradient otherwise — used for every album/artist art tile.
+function artCSS(url, c1, c2) {
+  return url
+    ? `background-image:url('${url.replace(/'/g, "%27")}');background-size:cover;background-position:center;background-color:${c1}`
+    : `background:${gradientCSS(c1, c2)}`;
 }
 function eqHTML() { return '<div class="eq"><span></span><span></span><span></span></div>'; }
 function saveLiked() { localStorage.setItem("audiophile_liked", JSON.stringify([...state.liked])); }
@@ -475,7 +483,7 @@ function toggleLike(id) {
    ========================================================= */
 function cardHTML(c) {
   return `<div class="pl-card" data-card-id="${c.id}">
-    <div class="pl-art" style="background:${gradientCSS(c.c1, c.c2)}">
+    <div class="pl-art" style="${artCSS(c.art, c.c1, c.c2)}">
       <span class="pl-play">${ICON.play}</span>
     </div>
     <p class="pl-name">${c.name}</p>
@@ -509,7 +517,7 @@ function openDetail(idOrItem, kickerOverride) {
   const kicker = idOrItem === "liked" ? "Playlist" : (kickerOverride || "Playlist");
   if (!item) return;
   state.detailSongIds = item.songIds;
-  document.getElementById("detailArt").style.background = gradientCSS(item.c1, item.c2);
+  document.getElementById("detailArt").setAttribute("style", artCSS(item.art, item.c1, item.c2));
   document.getElementById("detailKicker").textContent = kicker;
   document.getElementById("detailTitle").textContent = item.name;
   document.getElementById("detailSub").textContent = item.sub || `${item.songIds.length} songs`;
@@ -543,7 +551,7 @@ function mostPlayedIds() {
 function newAlbumItems() {
   return (state.dbAlbums || [])
     .map(a => ({
-      id: a.id, name: a.title, sub: a.artist, c1: a.c1, c2: a.c2, kicker: "Album",
+      id: a.id, name: a.title, sub: a.artist, c1: a.c1, c2: a.c2, art: a.cover_url, kicker: "Album",
       songIds: SONGS.filter(s => s.albumId === a.id).map(s => s.id),
     }))
     .filter(a => a.songIds.length)
@@ -562,12 +570,46 @@ function renderHome() {
   const newest = newReleaseIds();
   renderTrackList(document.getElementById("newReleasesList"), newest);
 
-  const featured = songById(newest[0]);
-  const floatTitle = document.getElementById("floatTitle");
-  const floatSub = document.getElementById("floatSub");
-  if (featured && floatTitle && floatSub) {
-    floatTitle.textContent = featured.title;
-    floatSub.textContent = featured.artist;
+  renderHeroAlbumStack(albums);
+}
+
+/* Decorative-but-clickable hero album stack: cycles real album covers
+   through 3 visible slots (plus hidden understudies) so it's always
+   moving, and clicking a tile opens that album — no text anywhere,
+   the covers speak for themselves. */
+let heroStackTimer = null;
+function renderHeroAlbumStack(albums) {
+  const el = document.getElementById("heroAlbumStack");
+  if (!el) return;
+  clearInterval(heroStackTimer);
+  el.querySelectorAll(".stack-tile").forEach(t => t.remove());
+
+  const picks = albums.slice(0, 5);
+  if (!picks.length) return;
+
+  const badge = el.querySelector(".stack-eq-badge");
+  const slots = ["0", "1", "2", "hidden", "hidden"];
+  const tiles = picks.map((a, i) => {
+    const btn = document.createElement("button");
+    btn.className = "stack-tile";
+    btn.type = "button";
+    btn.dataset.slot = slots[i];
+    btn.setAttribute("style", artCSS(a.art, a.c1, a.c2));
+    btn.setAttribute("aria-label", `Open album ${a.name}`);
+    btn.innerHTML = `<span class="stack-tile-play">${ICON.play}</span>`;
+    btn.addEventListener("click", () => openDetail(a, "Album"));
+    el.insertBefore(btn, badge);
+    return btn;
+  });
+
+  if (tiles.length > 1) {
+    let order = tiles.map((_, i) => i);
+    heroStackTimer = setInterval(() => {
+      order.push(order.shift());
+      order.forEach((tileIdx, slotIdx) => {
+        tiles[tileIdx].dataset.slot = slots[slotIdx] || "hidden";
+      });
+    }, 3200);
   }
 }
 
@@ -643,8 +685,9 @@ function renderLibrary() {
   artistsPanel.innerHTML = artists.map(name => {
     const rep = SONGS.find(s => s.artist === name);
     const bio = state.artistBios.get(name);
+    const photo = state.artistPhotos.get(name);
     return `<div class="lib-item" data-artist="${name}">
-      <div class="lib-art round" style="background:${gradientCSS(rep.c1, rep.c2)};display:flex;align-items:center;justify-content:center;font-weight:700;">${name[0]}</div>
+      <div class="lib-art round" style="${artCSS(photo, rep.c1, rep.c2)};display:flex;align-items:center;justify-content:center;font-weight:700;">${photo ? "" : name[0]}</div>
       <div><p class="lib-title">${name}</p><p class="lib-sub">${bio ? bio : "Artist"}</p></div>
     </div>`;
   }).join("");
@@ -654,7 +697,8 @@ function renderLibrary() {
       const rep = SONGS.find(s => s.artist === name);
       const songIds = SONGS.filter(s => s.artist === name).map(s => s.id);
       const bio = state.artistBios.get(name);
-      openDetail({ name, sub: bio || "Artist", c1: rep.c1, c2: rep.c2, songIds }, "Artist");
+      const photo = state.artistPhotos.get(name);
+      openDetail({ name, sub: bio || "Artist", c1: rep.c1, c2: rep.c2, art: photo, songIds }, "Artist");
     });
   });
 
@@ -664,14 +708,14 @@ function renderLibrary() {
     .filter(a => a.songIds.length);
   albumsPanel.innerHTML = dbAlbums.length
     ? dbAlbums.map(a => `<div class="lib-item" data-db-album="${a.id}">
-        <div class="lib-art" style="background:${gradientCSS(a.c1, a.c2)}"></div>
+        <div class="lib-art" style="${artCSS(a.cover_url, a.c1, a.c2)}"></div>
         <div><p class="lib-title">${a.title}</p><p class="lib-sub">${a.artist}</p></div>
       </div>`).join("")
     : '<p class="empty-state">No albums yet.</p>';
   albumsPanel.querySelectorAll("[data-db-album]").forEach(el => {
     el.addEventListener("click", () => {
       const a = dbAlbums.find(x => x.id === Number(el.dataset.dbAlbum));
-      if (a) openDetail({ name: a.title, sub: a.artist, c1: a.c1, c2: a.c2, songIds: a.songIds }, "Album");
+      if (a) openDetail({ name: a.title, sub: a.artist, c1: a.c1, c2: a.c2, art: a.cover_url, songIds: a.songIds }, "Album");
     });
   });
 }
@@ -2061,6 +2105,17 @@ const UPLOAD_PALETTE = [
   ["#34d399", "#6366f1"], ["#f472b6", "#a855f7"],
 ];
 const MAX_UPLOAD_BYTES = 20 * 1024 * 1024; // 20MB safety cap
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB safety cap for cover/singer photos
+
+// Uploads an artist/album photo to the public "covers" bucket and
+// returns its public URL, or null if there was nothing to upload.
+async function uploadCoverImage(folder, file) {
+  if (!file) return null;
+  const path = `${folder}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_")}`;
+  const { error } = await supabase.storage.from("covers").upload(path, file, { cacheControl: "3600" });
+  if (error) { console.warn("Photo upload skipped:", error.message); return null; }
+  return supabase.storage.from("covers").getPublicUrl(path).data.publicUrl;
+}
 
 function openUpload() {
   if (!state.isAdmin) return;
@@ -2174,11 +2229,13 @@ async function loadSongsFromDB() {
    Artists (bios) + Albums (grouping) — public, read for everyone
    ========================================================= */
 async function loadArtistBios() {
-  const { data, error } = await supabase.from("artists").select("name, bio");
+  const { data, error } = await supabase.from("artists").select("name, bio, photo_url");
   if (error || !data) return;
   state.artistBios = new Map(data.filter(a => a.bio).map(a => [a.name, a.bio]));
+  state.artistPhotos = new Map(data.filter(a => a.photo_url).map(a => [a.name, a.photo_url]));
   state.artistNames = data.map(a => a.name);
   if (state.view === "library") renderLibrary();
+  renderHome();
   renderUploadDatalists();
 }
 
@@ -2384,6 +2441,8 @@ function bindUpload() {
     const genre = document.getElementById("uploadGenre").value;
     const albumTitle = document.getElementById("uploadAlbum").value.trim();
     const files = [...document.getElementById("uploadFile").files];
+    const artistPhotoFile = document.getElementById("uploadArtistPhoto").files[0] || null;
+    const albumCoverFile = document.getElementById("uploadAlbumCover").files[0] || null;
 
     if (!artistInput || !files.length) {
       errEl.textContent = !files.length ? "Please choose at least one audio file." : "Artist is required.";
@@ -2398,6 +2457,12 @@ function bindUpload() {
     const oversize = files.find(f => f.size > MAX_UPLOAD_BYTES);
     if (oversize) {
       errEl.textContent = `"${oversize.name}" is too large (20MB max).`;
+      errEl.hidden = false;
+      return;
+    }
+    const oversizeImage = [artistPhotoFile, albumCoverFile].find(f => f && f.size > MAX_IMAGE_BYTES);
+    if (oversizeImage) {
+      errEl.textContent = `"${oversizeImage.name}" is too large (5MB max for photos).`;
       errEl.hidden = false;
       return;
     }
@@ -2422,6 +2487,12 @@ function bindUpload() {
       row.querySelector(".file-status").textContent = text;
     };
 
+    if (artistPhotoFile || albumCoverFile) submitBtn.textContent = "Uploading photos…";
+    const [artistPhotoUrl, albumCoverUrl] = await Promise.all([
+      uploadCoverImage("artists", artistPhotoFile),
+      uploadCoverImage("albums", albumCoverFile),
+    ]);
+
     // Resolve (or create) the one shared album for the whole batch — not
     // once per file, so uploading 5 tracks for the same album doesn't
     // create 5 duplicate album rows.
@@ -2430,10 +2501,18 @@ function bindUpload() {
       const existing = findExistingAlbum(albumTitle, artist);
       if (existing) {
         albumId = existing.id;
+        if (albumCoverUrl) {
+          const { data: updated } = await supabase
+            .from("albums").update({ cover_url: albumCoverUrl }).eq("id", albumId).select().single();
+          if (updated) {
+            const idx = state.dbAlbums.findIndex(a => a.id === albumId);
+            if (idx > -1) state.dbAlbums[idx] = updated;
+          }
+        }
       } else {
         const [ac1, ac2] = UPLOAD_PALETTE[Math.floor(Math.random() * UPLOAD_PALETTE.length)];
         const { data: albumRow, error: albumError } = await supabase
-          .from("albums").insert({ title: albumTitle, artist, c1: ac1, c2: ac2 }).select().single();
+          .from("albums").insert({ title: albumTitle, artist, c1: ac1, c2: ac2, cover_url: albumCoverUrl }).select().single();
         if (!albumError) {
           albumId = albumRow.id;
           state.dbAlbums.unshift(albumRow);
@@ -2450,10 +2529,15 @@ function bindUpload() {
     }
 
     // Keep the artists table in sync so artist pages have a real row to
-    // attach a bio to later; ignore failures (e.g. RLS on a non-admin
-    // retry) since this is a nice-to-have, not required for the upload.
-    supabase.from("artists").upsert({ name: artist }, { onConflict: "name", ignoreDuplicates: true })
-      .then(({ error }) => { if (error) console.warn("Artist upsert skipped:", error.message); });
+    // attach a bio (and now photo) to; ignore failures (e.g. RLS on a
+    // non-admin retry) since this is a nice-to-have, not required for
+    // the upload itself.
+    supabase.from("artists")
+      .upsert({ name: artist, ...(artistPhotoUrl ? { photo_url: artistPhotoUrl } : {}) }, { onConflict: "name" })
+      .then(({ error }) => {
+        if (error) console.warn("Artist upsert skipped:", error.message);
+        else if (artistPhotoUrl) state.artistPhotos.set(artist, artistPhotoUrl);
+      });
 
     let uploaded = 0, skipped = 0, failed = 0, lastSongId = null;
 
@@ -2547,8 +2631,9 @@ function dbSongs() { return SONGS; }
 
 function manageSongRowHTML(song) {
   const album = (state.dbAlbums || []).find(a => a.id === song.albumId);
+  const photo = state.artistPhotos.get(song.artist);
   return `<div class="manage-item">
-    <div class="manage-art" style="background:${gradientCSS(song.c1, song.c2)}"></div>
+    <div class="manage-art" style="${artCSS(album?.cover_url || photo, song.c1, song.c2)}"></div>
     <div>
       <p class="manage-title">${song.title}</p>
       <p class="manage-sub">${song.artist}${album ? " · " + album.title : ""}</p>
@@ -2574,7 +2659,7 @@ function renderManageSongs() {
 
 function manageAlbumRowHTML(album) {
   return `<div class="manage-item">
-    <div class="manage-art" style="background:${gradientCSS(album.c1, album.c2)}"></div>
+    <div class="manage-art" style="${artCSS(album.cover_url, album.c1, album.c2)}"></div>
     <div>
       <p class="manage-title">${album.title}</p>
       <p class="manage-sub">${album.artist}</p>
@@ -2797,11 +2882,18 @@ function bindManage() {
       errEl.hidden = false;
       return;
     }
+    const coverFile = document.getElementById("editAlbumCover").files[0] || null;
+    if (coverFile && coverFile.size > MAX_IMAGE_BYTES) {
+      errEl.textContent = "Cover photo is too large (5MB max).";
+      errEl.hidden = false;
+      return;
+    }
     const submitBtn = document.getElementById("editAlbumSubmitBtn");
     submitBtn.disabled = true;
     try {
+      const coverUrl = await uploadCoverImage("albums", coverFile);
       const { data, error } = await supabase
-        .from("albums").update({ title, artist }).eq("id", id).select().single();
+        .from("albums").update({ title, artist, ...(coverUrl ? { cover_url: coverUrl } : {}) }).eq("id", id).select().single();
       if (error) {
         throw isDuplicateError(error) ? new Error("An album with this title and artist already exists.") : error;
       }

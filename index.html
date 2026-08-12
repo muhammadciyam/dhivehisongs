@@ -149,18 +149,8 @@
               <div class="hero-stat"><strong id="heroStat3Value">Zero</strong><span id="heroStat3Label">Ads</span></div>
             </div>
           </div>
-          <div class="hero-visual" aria-hidden="true">
-            <div class="float-card fc-1"></div>
-            <div class="float-card fc-2"></div>
-            <div class="float-card fc-3"></div>
-            <div class="float-panel">
-              <div class="float-panel-art"></div>
-              <div class="float-panel-meta">
-                <p class="float-title" id="floatTitle">Discover new music</p>
-                <p class="float-sub" id="floatSub">Updated every day</p>
-              </div>
-              <div class="eq"><span></span><span></span><span></span></div>
-            </div>
+          <div class="hero-visual" id="heroAlbumStack">
+            <div class="stack-eq-badge" aria-hidden="true"><div class="eq"><span></span><span></span><span></span></div></div>
           </div>
         </div>
 
@@ -360,8 +350,12 @@
           <input type="text" id="uploadTitle" placeholder="Song title">
         </label>
         <label class="field">
-          <span>Artist</span>
+          <span>Singer / Artist</span>
           <input type="text" id="uploadArtist" placeholder="Artist name" list="artistDatalist" required>
+        </label>
+        <label class="field">
+          <span>Singer Photo <span class="field-optional">(optional)</span></span>
+          <input type="file" id="uploadArtistPhoto" accept="image/*">
         </label>
         <label class="field">
           <span>Genre</span>
@@ -370,6 +364,10 @@
         <label class="field">
           <span>Album <span class="field-optional">(optional)</span></span>
           <input type="text" id="uploadAlbum" placeholder="Album title" list="albumDatalist">
+        </label>
+        <label class="field">
+          <span>Album Cover Photo <span class="field-optional">(optional)</span></span>
+          <input type="file" id="uploadAlbumCover" accept="image/*">
         </label>
         <label class="field">
           <span>Audio File(s)</span>
@@ -445,6 +443,10 @@
         <label class="field">
           <span>Artist</span>
           <input type="text" id="editAlbumArtist" placeholder="Artist name" list="artistDatalist" required>
+        </label>
+        <label class="field">
+          <span>Cover Photo <span class="field-optional">(optional — leave blank to keep current)</span></span>
+          <input type="file" id="editAlbumCover" accept="image/*">
         </label>
         <p class="upload-success" id="editAlbumSuccess" hidden></p>
         <p class="login-error" id="editAlbumError" hidden></p>
