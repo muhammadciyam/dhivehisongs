@@ -1658,11 +1658,13 @@ function registerView(song) {
 }
 
 function updateNowPlayingUI(song) {
-  const bg = gradientCSS(song.c1, song.c2);
-  document.getElementById("miniArt").style.background = bg;
+  const album = (state.dbAlbums || []).find(a => a.id === song.albumId);
+  const photo = state.artistPhotos.get(song.artist);
+  const artStyle = artCSS(album?.cover_url || photo, song.c1, song.c2);
+  document.getElementById("miniArt").setAttribute("style", artStyle);
   document.getElementById("miniTitle").textContent = song.title;
   document.getElementById("miniArtist").textContent = song.artist;
-  document.getElementById("fullArt").style.background = bg;
+  document.getElementById("fullArt").setAttribute("style", artStyle);
   document.getElementById("fullTitle").textContent = song.title;
   document.getElementById("fullArtist").textContent = song.artist;
   document.getElementById("timeTotal").textContent = "-" + fmtTime(song.dur);
