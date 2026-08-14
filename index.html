@@ -357,6 +357,7 @@
           <span>Singer Photo <span class="field-optional">(optional)</span></span>
           <input type="file" id="uploadArtistPhoto" accept="image/*">
         </label>
+        <img class="photo-preview" id="uploadArtistPhotoPreview" hidden alt="Singer photo preview">
         <label class="field">
           <span>Genre</span>
           <select id="uploadGenre"></select>
@@ -369,6 +370,7 @@
           <span>Album Cover Photo <span class="field-optional">(optional)</span></span>
           <input type="file" id="uploadAlbumCover" accept="image/*">
         </label>
+        <img class="photo-preview" id="uploadAlbumCoverPreview" hidden alt="Album cover preview">
         <label class="field">
           <span>Audio File(s)</span>
           <input type="file" id="uploadFile" accept="audio/*" multiple required>
@@ -448,6 +450,7 @@
           <span>Cover Photo <span class="field-optional">(optional — leave blank to keep current)</span></span>
           <input type="file" id="editAlbumCover" accept="image/*">
         </label>
+        <img class="photo-preview" id="editAlbumCoverPreview" hidden alt="Album cover preview">
         <p class="upload-success" id="editAlbumSuccess" hidden></p>
         <p class="login-error" id="editAlbumError" hidden></p>
         <button type="submit" class="btn-primary full" id="editAlbumSubmitBtn">Save Changes</button>

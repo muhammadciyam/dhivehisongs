@@ -2124,6 +2124,8 @@ function openUpload() {
   document.getElementById("uploadProgressRow").hidden = true;
   document.getElementById("uploadForm").reset();
   renderUploadFileList([]);
+  document.getElementById("uploadArtistPhotoPreview").hidden = true;
+  document.getElementById("uploadAlbumCoverPreview").hidden = true;
   document.getElementById("uploadOverlay").classList.add("open");
 }
 function closeUpload() { document.getElementById("uploadOverlay").classList.remove("open"); }
@@ -2418,6 +2420,16 @@ function renderUploadFileList(files) {
   list.innerHTML = files.map(f => `<li><span>${titleFromFilename(f.name)}</span><span class="file-status">queued</span></li>`).join("");
 }
 
+function bindPhotoPreview(inputId, previewId) {
+  document.getElementById(inputId).addEventListener("change", (e) => {
+    const file = e.target.files[0];
+    const preview = document.getElementById(previewId);
+    if (!file) { preview.hidden = true; preview.src = ""; return; }
+    preview.src = URL.createObjectURL(file);
+    preview.hidden = false;
+  });
+}
+
 function bindUpload() {
   const genreSelect = document.getElementById("uploadGenre");
   genreSelect.innerHTML = GENRES.filter(g => g.name !== "Podcasts")
@@ -2431,6 +2443,8 @@ function bindUpload() {
   document.getElementById("uploadFile").addEventListener("change", (e) => {
     renderUploadFileList([...e.target.files]);
   });
+  bindPhotoPreview("uploadArtistPhoto", "uploadArtistPhotoPreview");
+  bindPhotoPreview("uploadAlbumCover", "uploadAlbumCoverPreview");
 
   document.getElementById("uploadForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2770,6 +2784,14 @@ function openEditAlbum(id) {
   document.getElementById("editAlbumForm").dataset.albumId = id;
   document.getElementById("editAlbumTitle").value = album.title;
   document.getElementById("editAlbumArtist").value = album.artist;
+  document.getElementById("editAlbumCover").value = "";
+  const preview = document.getElementById("editAlbumCoverPreview");
+  if (album.cover_url) {
+    preview.src = album.cover_url;
+    preview.hidden = false;
+  } else {
+    preview.hidden = true;
+  }
   document.getElementById("editAlbumOverlay").classList.add("open");
 }
 function closeEditAlbum() { document.getElementById("editAlbumOverlay").classList.remove("open"); }
@@ -2787,6 +2809,7 @@ function bindManage() {
   document.getElementById("editAlbumOverlay").addEventListener("click", (e) => {
     if (e.target.id === "editAlbumOverlay") closeEditAlbum();
   });
+  bindPhotoPreview("editAlbumCover", "editAlbumCoverPreview");
 
   document.getElementById("editSongForm").addEventListener("submit", async (e) => {
     e.preventDefault();
