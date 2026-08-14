@@ -2110,11 +2110,11 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024; // 5MB safety cap for cover/singer phot
 // Uploads an artist/album photo to the public "covers" bucket and
 // returns its public URL, or null if there was nothing to upload.
 async function uploadCoverImage(folder, file) {
-  if (!file) return null;
+  if (!file) return { url: null, error: null };
   const path = `${folder}/${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_")}`;
   const { error } = await supabase.storage.from("covers").upload(path, file, { cacheControl: "3600" });
-  if (error) { console.warn("Photo upload skipped:", error.message); return null; }
-  return supabase.storage.from("covers").getPublicUrl(path).data.publicUrl;
+  if (error) { console.warn("Photo upload skipped:", error.message); return { url: null, error: error.message }; }
+  return { url: supabase.storage.from("covers").getPublicUrl(path).data.publicUrl, error: null };
 }
 
 function openUpload() {
@@ -2237,6 +2237,7 @@ async function loadArtistBios() {
   state.artistPhotos = new Map(data.filter(a => a.photo_url).map(a => [a.name, a.photo_url]));
   state.artistNames = data.map(a => a.name);
   if (state.view === "library") renderLibrary();
+  if (state.view === "admin") renderManageSongs();
   renderHome();
   renderUploadDatalists();
 }
@@ -2502,10 +2503,15 @@ function bindUpload() {
     };
 
     if (artistPhotoFile || albumCoverFile) submitBtn.textContent = "Uploading photos…";
-    const [artistPhotoUrl, albumCoverUrl] = await Promise.all([
+    const [artistPhotoResult, albumCoverResult] = await Promise.all([
       uploadCoverImage("artists", artistPhotoFile),
       uploadCoverImage("albums", albumCoverFile),
     ]);
+    const artistPhotoUrl = artistPhotoResult.url;
+    const albumCoverUrl = albumCoverResult.url;
+    const photoWarning = artistPhotoResult.error || albumCoverResult.error
+      ? "Song uploaded, but the photo couldn't be saved (photo storage isn't set up yet)."
+      : null;
 
     // Resolve (or create) the one shared album for the whole batch — not
     // once per file, so uploading 5 tracks for the same album doesn't
@@ -2626,7 +2632,7 @@ function bindUpload() {
     const parts = [`${uploaded} uploaded`];
     if (skipped) parts.push(`${skipped} skipped (already exist)`);
     if (failed) parts.push(`${failed} failed`);
-    successEl.textContent = parts.join(", ") + ".";
+    successEl.textContent = parts.join(", ") + "." + (photoWarning ? ` ${photoWarning}` : "");
     successEl.hidden = false;
 
     setTimeout(() => {
@@ -2914,7 +2920,7 @@ function bindManage() {
     const submitBtn = document.getElementById("editAlbumSubmitBtn");
     submitBtn.disabled = true;
     try {
-      const coverUrl = await uploadCoverImage("albums", coverFile);
+      const { url: coverUrl, error: coverError } = await uploadCoverImage("albums", coverFile);
       const { data, error } = await supabase
         .from("albums").update({ title, artist, ...(coverUrl ? { cover_url: coverUrl } : {}) }).eq("id", id).select().single();
       if (error) {
@@ -2927,7 +2933,7 @@ function bindManage() {
       renderManageAlbums();
       renderManageSongs();
       if (state.view === "library") renderLibrary();
-      successEl.textContent = "Saved.";
+      successEl.textContent = "Saved." + (coverError ? " (Photo couldn't be saved — photo storage isn't set up yet.)" : "");
       successEl.hidden = false;
       setTimeout(closeEditAlbum, 900);
     } catch (err) {
