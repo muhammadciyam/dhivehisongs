@@ -419,6 +419,16 @@
           <span>Album <span class="field-optional">(optional)</span></span>
           <input type="text" id="editSongAlbum" placeholder="Album title" list="albumDatalist">
         </label>
+        <label class="field">
+          <span>Singer Photo <span class="field-optional">(optional — leave blank to keep current)</span></span>
+          <input type="file" id="editSongArtistPhoto" accept="image/*">
+        </label>
+        <img class="photo-preview" id="editSongArtistPhotoPreview" hidden alt="Singer photo preview">
+        <label class="field">
+          <span>Album Cover Photo <span class="field-optional">(optional — leave blank to keep current)</span></span>
+          <input type="file" id="editSongAlbumCover" accept="image/*">
+        </label>
+        <img class="photo-preview" id="editSongAlbumCoverPreview" hidden alt="Album cover preview">
         <p class="upload-success" id="editSongSuccess" hidden></p>
         <p class="login-error" id="editSongError" hidden></p>
         <button type="submit" class="btn-primary full" id="editSongSubmitBtn">Save Changes</button>

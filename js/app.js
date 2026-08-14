@@ -2778,6 +2778,15 @@ function openEditSong(id) {
   document.getElementById("editSongGenre").value = song.genre;
   const album = (state.dbAlbums || []).find(a => a.id === song.albumId);
   document.getElementById("editSongAlbum").value = album ? album.title : "";
+  document.getElementById("editSongArtistPhoto").value = "";
+  document.getElementById("editSongAlbumCover").value = "";
+  const artistPhotoPreview = document.getElementById("editSongArtistPhotoPreview");
+  const photo = state.artistPhotos.get(song.artist);
+  if (photo) { artistPhotoPreview.src = photo; artistPhotoPreview.hidden = false; }
+  else artistPhotoPreview.hidden = true;
+  const albumCoverPreview = document.getElementById("editSongAlbumCoverPreview");
+  if (album?.cover_url) { albumCoverPreview.src = album.cover_url; albumCoverPreview.hidden = false; }
+  else albumCoverPreview.hidden = true;
   document.getElementById("editSongOverlay").classList.add("open");
 }
 function closeEditSong() { document.getElementById("editSongOverlay").classList.remove("open"); }
@@ -2816,6 +2825,8 @@ function bindManage() {
     if (e.target.id === "editAlbumOverlay") closeEditAlbum();
   });
   bindPhotoPreview("editAlbumCover", "editAlbumCoverPreview");
+  bindPhotoPreview("editSongArtistPhoto", "editSongArtistPhotoPreview");
+  bindPhotoPreview("editSongAlbumCover", "editSongAlbumCoverPreview");
 
   document.getElementById("editSongForm").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -2839,9 +2850,23 @@ function bindManage() {
       errEl.hidden = false;
       return;
     }
+    const artistPhotoFile = document.getElementById("editSongArtistPhoto").files[0] || null;
+    const albumCoverFile = document.getElementById("editSongAlbumCover").files[0] || null;
+    const oversizeImage = [artistPhotoFile, albumCoverFile].find(f => f && f.size > MAX_IMAGE_BYTES);
+    if (oversizeImage) {
+      errEl.textContent = `"${oversizeImage.name}" is too large (5MB max for photos).`;
+      errEl.hidden = false;
+      return;
+    }
     const submitBtn = document.getElementById("editSongSubmitBtn");
     submitBtn.disabled = true;
     try {
+      const { url: artistPhotoUrl, error: artistPhotoError } = await uploadCoverImage("artists", artistPhotoFile);
+      const { url: albumCoverUrl, error: albumCoverError } = await uploadCoverImage("albums", albumCoverFile);
+      const photoWarning = artistPhotoError || albumCoverError
+        ? " (A photo couldn't be saved — photo storage isn't set up yet.)"
+        : "";
+
       let albumId = song.albumId || null;
       const currentAlbum = albumId ? (state.dbAlbums || []).find(a => a.id === albumId) : null;
       if (!albumTitle) {
@@ -2850,18 +2875,37 @@ function bindManage() {
         const match = findExistingAlbum(albumTitle, artist);
         if (match) {
           albumId = match.id;
+          if (albumCoverUrl) {
+            const { data: updated } = await supabase
+              .from("albums").update({ cover_url: albumCoverUrl }).eq("id", albumId).select().single();
+            if (updated) {
+              const idx = state.dbAlbums.findIndex(a => a.id === albumId);
+              if (idx > -1) state.dbAlbums[idx] = updated;
+            }
+          }
         } else {
           const [c1, c2] = UPLOAD_PALETTE[Math.floor(Math.random() * UPLOAD_PALETTE.length)];
           const { data: albumRow, error: albumError } = await supabase
-            .from("albums").insert({ title: albumTitle, artist, c1, c2 }).select().single();
+            .from("albums").insert({ title: albumTitle, artist, c1, c2, cover_url: albumCoverUrl }).select().single();
           if (albumError) throw albumError;
           albumId = albumRow.id;
           state.dbAlbums.unshift(albumRow);
         }
+      } else if (albumCoverUrl) {
+        const { data: updated } = await supabase
+          .from("albums").update({ cover_url: albumCoverUrl }).eq("id", albumId).select().single();
+        if (updated) {
+          const idx = state.dbAlbums.findIndex(a => a.id === albumId);
+          if (idx > -1) state.dbAlbums[idx] = updated;
+        }
       }
 
-      supabase.from("artists").upsert({ name: artist }, { onConflict: "name", ignoreDuplicates: true })
-        .then(({ error }) => { if (error) console.warn("Artist upsert skipped:", error.message); });
+      supabase.from("artists")
+        .upsert({ name: artist, ...(artistPhotoUrl ? { photo_url: artistPhotoUrl } : {}) }, { onConflict: "name" })
+        .then(({ error }) => {
+          if (error) console.warn("Artist upsert skipped:", error.message);
+          else if (artistPhotoUrl) state.artistPhotos.set(artist, artistPhotoUrl);
+        });
 
       const { data: row, error } = await supabase
         .from("songs")
@@ -2881,7 +2925,7 @@ function bindManage() {
       if (state.view === "library") renderLibrary();
       renderSidePlaylists();
 
-      successEl.textContent = "Saved.";
+      successEl.textContent = "Saved." + photoWarning;
       successEl.hidden = false;
       setTimeout(closeEditSong, 900);
     } catch (err) {
