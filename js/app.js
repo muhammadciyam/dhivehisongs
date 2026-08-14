@@ -389,8 +389,10 @@ function refreshTrackStats(song) {
 
 function trackRowHTML(song, compact) {
   const liked = state.liked.has(song.id);
+  const album = (state.dbAlbums || []).find(a => a.id === song.albumId);
+  const photo = state.artistPhotos.get(song.artist);
   return `<div class="track-row" data-song="${song.id}">
-    <div class="track-art" style="background:${gradientCSS(song.c1, song.c2)}"></div>
+    <div class="track-art" style="${artCSS(album?.cover_url || photo, song.c1, song.c2)}"></div>
     <div class="track-info">
       <p class="track-title">${song.title}</p>
       <p class="track-artist">${song.artist}</p>
